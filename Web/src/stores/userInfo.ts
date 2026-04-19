@@ -55,11 +55,14 @@ export const useUserInfo = defineStore('userInfo', {
 
 		// 获取当前用户信息
 		getApiUserInfo() {
-			return new Promise((resolve) => {
+			return new Promise((resolve, reject) => {
 				getAPI(SysAuthApi)
 					.apiSysAuthUserInfoGet()
 					.then(async (res: any) => {
-						if (res.data.result == null) return;
+						if (res.data.result == null) {
+							resolve({});
+							return;
+						}
 						var d = res.data.result;
 						const userInfos = {
 							id: d.id,
@@ -97,6 +100,10 @@ export const useUserInfo = defineStore('userInfo', {
 						Local.set('themeConfig', storesThemeConfig.themeConfig);
 
 						resolve(userInfos);
+					})
+					.catch((error) => {
+						console.error('Failed to get user info:', error);
+						resolve({});
 					});
 			});
 		},

@@ -112,7 +112,9 @@ router.beforeEach(async (to, from, next) => {
 			const storesRoutesList = useRoutesList(pinia);
 			const { routesList } = storeToRefs(storesRoutesList);
 			if (routesList.value.length === 0) {
-				if (isRequestRoutes) {
+				// 每次都从 themeConfig.value 中获取最新的 isRequestRoutes 值
+				const currentIsRequestRoutes = themeConfig.value.isRequestRoutes;
+				if (currentIsRequestRoutes) {
 					// 后端控制路由：路由数据初始化，防止刷新时丢失
 					await initBackEndControlRoutes();
 					// 解决刷新时，一直跳 404 页面问题，关联问题 No match found for location with path 'xxx'

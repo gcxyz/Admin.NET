@@ -78,6 +78,7 @@ import { reactive, computed, ref, onMounted, defineAsyncComponent, onUnmounted, 
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, InputInstance } from 'element-plus';
 import { initBackEndControlRoutes } from '/@/router/backEnd';
+import { initFrontEndControlRoutes } from '/@/router/frontEnd';
 import { Local, Session } from '/@/utils/storage';
 import { formatAxis } from '/@/utils/formatTime';
 import { NextLoading } from '/@/utils/loading';
@@ -249,7 +250,12 @@ const saveTokenAndInitRoutes = async (accessToken: string | any) => {
 	Session.set('token', accessToken);
 
 	// 添加完动态路由再进行router跳转，否则可能报错 No match found for location with path "/"
-	const isNoPower = await initBackEndControlRoutes();
+	let isNoPower;
+	if (themeConfig.value.isRequestRoutes) {
+		isNoPower = await initBackEndControlRoutes();
+	} else {
+		isNoPower = await initFrontEndControlRoutes();
+	}
 	signInSuccess(isNoPower); // 再执行 signInSuccess
 };
 

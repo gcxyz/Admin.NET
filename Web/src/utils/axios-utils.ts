@@ -64,16 +64,18 @@ axiosInstance.interceptors.request.use(
 
 			// 判断 accessToken 是否过期
 			const jwt: any = decryptJWT(accessToken);
-			const exp = getJWTDate(jwt.exp as number);
+			if (jwt && jwt.exp) {
+				const exp = getJWTDate(jwt.exp as number);
 
-			// token 已经过期
-			if (new Date() >= exp) {
-				// 获取刷新 token
-				const refreshAccessToken = Local.get(refreshAccessTokenKey);
+				// token 已经过期
+				if (new Date() >= exp) {
+					// 获取刷新 token
+					const refreshAccessToken = Local.get(refreshAccessTokenKey);
 
-				// 携带刷新 token
-				if (refreshAccessToken) {
-					conf.headers!['X-Authorization'] = `Bearer ${refreshAccessToken}`;
+					// 携带刷新 token
+					if (refreshAccessToken) {
+						conf.headers!['X-Authorization'] = `Bearer ${refreshAccessToken}`;
+					}
 				}
 			}
 		}
@@ -220,9 +222,14 @@ export function getAPI<T>(
  * @returns <any>object
  */
 export function decryptJWT(token: string): any {
-	token = token.replace(/_/g, '/').replace(/-/g, '+');
-	var json = decodeURIComponent(escape(window.atob(token.split('.')[1])));
-	return JSON.parse(json);
+	try {
+		token = token.replace(/_/g, '/').replace(/-/g, '+');
+		var json = decodeURIComponent(escape(window.atob(token.split('.')[1])));
+		return JSON.parse(json);
+	} catch (error) {
+		console.error('Failed to decrypt JWT token:', error);
+		return null;
+	}
 }
 
 /**

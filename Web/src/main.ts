@@ -25,6 +25,14 @@ import sysDict from "/@/components/sysDict/sysDict.vue";
 import multiLangInput from "/@/components/multiLangInput/index.vue";
 disAutoConnect();
 
+// 配置 Monaco Editor 环境
+(window as any).MonacoEnvironment = {
+  getWorker: function (moduleId: string, label: string) {
+    // 让 Monaco Editor 使用默认的 worker 加载机制
+    return { postMessage: () => {} };
+  }
+};
+
 const app = createApp(App);
 
 directive(app);

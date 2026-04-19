@@ -1,0 +1,178 @@
+// Admin.NET 项目的版权、商标、专利和其他相关权利均受相应法律法规的保护。使用本项目应遵守相关法律法规和许可证的要求。
+//
+// 本项目主要遵循 MIT 许可证和 Apache 许可证（版本 2.0）进行分发和使用。许可证位于源代码树根目录中的 LICENSE-MIT 和 LICENSE-APACHE 文件。
+//
+// 不得利用本项目从事危害国家安全、扰乱社会秩序、侵犯他人合法权益等法律法规禁止的活动！任何基于本项目二次开发而产生的一切法律纠纷和责任，我们不承担任何责任！
+
+using Admin.NET.Core;
+using Mapster;
+using Microsoft.AspNetCore.Mvc;
+using SqlSugar;
+using System.Data;
+
+namespace Admin.NET.Core.Service;
+
+/// <summary>
+/// 数据源管理服务
+/// </summary>
+[ApiDescriptionSettings("开发工具", Tag = "数据源管理")]
+public class SysDataSourceService : IDynamicApiController, ITransient
+{
+    private readonly SqlSugarRepository<SysDataSource> _rep;
+
+    public SysDataSourceService(SqlSugarRepository<SysDataSource> rep)
+    {
+        _rep = rep;
+    }
+
+    /// <summary>
+    /// 分页获取数据源列表
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPost("page")]
+    [ApiDescriptionSettings(Name = "分页")]
+    public async Task<SqlSugarPagedList<SysDataSource>> Page([FromBody] PageDataSourceInput input)
+    {
+        var query = _rep.AsQueryable()
+            .WhereIF(!string.IsNullOrWhiteSpace(input.Name), u => u.Name.Contains(input.Name))
+            .WhereIF(!string.IsNullOrWhiteSpace(input.DbType), u => u.DbType == input.DbType)
+            .WhereIF(!string.IsNullOrWhiteSpace(input.Status), u => u.Status == input.Status)
+            .OrderBy(u => u.CreateTime, OrderByType.Desc);
+        return await query.ToPagedListAsync(input.Page, input.PageSize);
+    }
+
+    /// <summary>
+    /// 新增数据源
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPost("add")]
+    [ApiDescriptionSettings(Name = "新增")]
+    public async Task<long> Add([FromBody] AddDataSourceInput input)
+    {
+        var dataSource = input.Adapt<SysDataSource>();
+        return await _rep.InsertReturnIdentityAsync(dataSource);
+    }
+
+    /// <summary>
+    /// 编辑数据源
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPut("update")]
+    [ApiDescriptionSettings(Name = "编辑")]
+    public async Task Update([FromBody] UpdateDataSourceInput input)
+    {
+        var dataSource = input.Adapt<SysDataSource>();
+        await _rep.UpdateAsync(dataSource);
+    }
+
+    /// <summary>
+    /// 删除数据源
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpDelete("delete")]
+    [ApiDescriptionSettings(Name = "删除")]
+    public async Task Delete([FromBody] BaseIdInput input)
+    {
+        await _rep.DeleteByIdAsync(input.Id);
+    }
+
+    /// <summary>
+    /// 获取数据源详情
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpGet("detail")]
+    [ApiDescriptionSettings(Name = "详情")]
+    public async Task<SysDataSource> Detail([FromQuery] BaseIdInput input)
+    {
+        return await _rep.GetByIdAsync(input.Id);
+    }
+
+    /// <summary>
+    /// 测试数据源连接
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPost("testConnection")]
+    [ApiDescriptionSettings(Name = "测试连接")]
+    public async Task<AdminResult<object>> TestConnection([FromBody] TestDataSourceConnectionInput input)
+    {
+        try
+        {
+            // 使用SqlSugar测试连接
+            var db = new SqlSugarClient(new ConnectionConfig
+            {
+                ConnectionString = input.ConnectionString,
+                DbType = GetDbType(input.DbType),
+                IsAutoCloseConnection = true
+            });
+
+            // 测试连接
+            string testSql = input.DbType == "Oracle" ? "SELECT 1 FROM DUAL" : "SELECT 1";
+            await db.Ado.ExecuteCommandAsync(testSql);
+            return new AdminResult<object>
+            {
+                Code = 200,
+                Type = "success",
+                Message = "",
+                Result = new { success = true, message = "连接成功" }
+            };
+        }
+        catch (Exception ex)
+        {
+            // 检查是否是缺少数据库驱动程序的错误
+            if (ex.Message.Contains("Could not load file or assembly") || 
+                ex.Message.Contains("无法加载文件或程序集") ||
+                ex.Message.Contains("The type initializer for") ||
+                ex.Message.Contains("类型初始值设定项引发异常"))
+            {
+                return new AdminResult<object>
+                {
+                    Code = 200,
+                    Type = "success",
+                    Message = "",
+                    Result = new { 
+                        success = false, 
+                        message = $"缺少{input.DbType}数据库驱动程序，请安装相应的驱动程序后再试。错误信息：{ex.Message}"
+                    }
+                };
+            }
+            // 其他错误
+            return new AdminResult<object>
+            {
+                Code = 200,
+                Type = "success",
+                Message = "",
+                Result = new { success = false, message = ex.Message }
+            };
+        }
+    }
+
+    /// <summary>
+    /// 获取数据库类型
+    /// </summary>
+    /// <param name="dbType"></param>
+    /// <returns></returns>
+    private SqlSugar.DbType GetDbType(string dbType)
+    {
+        switch (dbType)
+        {
+            case "MySQL":
+                return SqlSugar.DbType.MySql;
+            case "SqlServer":
+                return SqlSugar.DbType.SqlServer;
+            case "PostgreSQL":
+                return SqlSugar.DbType.PostgreSQL;
+            case "Oracle":
+                return SqlSugar.DbType.Oracle;
+            case "Sqlite":
+                return SqlSugar.DbType.Sqlite;
+            default:
+                throw new Exception("不支持的数据库类型");
+        }
+    }
+}

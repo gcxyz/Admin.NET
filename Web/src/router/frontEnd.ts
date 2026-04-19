@@ -30,6 +30,7 @@ export async function initFrontEndControlRoutes() {
 	await setAddRoute();
 	// 设置递归过滤有权限的路由到 pinia routesList 中（已处理成多级嵌套路由）及缓存多级嵌套数组处理后的一维数组
 	setFilterMenuAndCacheTagsViewRoutes();
+	return false;
 }
 
 /**
@@ -81,13 +82,24 @@ export function setFilterRoute(chil: any) {
 	const stores = useUserInfo(pinia);
 	const { userInfos } = storeToRefs(stores);
 	let filterRoute: any = [];
+	const userRoles = userInfos.value?.roles || [];
 	chil.forEach((route: any) => {
-		if (route.meta.roles) {
-			route.meta.roles.forEach((metaRoles: any) => {
-				userInfos.value.roles.forEach((roles: any) => {
-					if (metaRoles === roles) filterRoute.push({ ...route });
+		if (route.meta && route.meta.roles) {
+			// 检查路由是否对所有角色可用（包含 'admin' 或 'common'）
+			const isAllRoles = route.meta.roles.some((metaRole: any) => typeof metaRole === 'string' && (metaRole === 'admin' || metaRole === 'common'));
+			if (isAllRoles) {
+				filterRoute.push({ ...route });
+			} else {
+				// 否则，检查用户角色 ID 是否在路由的 meta.roles 中
+				userRoles.forEach((roleId: any) => {
+					if (route.meta.roles.includes(roleId)) {
+						filterRoute.push({ ...route });
+					}
 				});
-			});
+			}
+		} else {
+			// 如果没有 roles 配置，则默认对所有角色可用
+			filterRoute.push({ ...route });
 		}
 	});
 	return filterRoute;
@@ -102,7 +114,8 @@ export function setCacheTagsViewRoutes() {
 	const stores = useUserInfo(pinia);
 	const storesTagsView = useTagsViewRoutes(pinia);
 	const { userInfos } = storeToRefs(stores);
-	let rolesRoutes = setFilterHasRolesMenu(dynamicRoutes, userInfos.value.roles);
+	const userRoles = userInfos.value?.roles || [];
+	let rolesRoutes = setFilterHasRolesMenu(dynamicRoutes, userRoles);
 	// 添加到 pinia setTagsViewRoutes 中
 	storesTagsView.setTagsViewRoutes(formatTwoStageRoutes(formatFlatteningRoutes(rolesRoutes))[0].children);
 }
@@ -116,7 +129,8 @@ export function setFilterMenuAndCacheTagsViewRoutes() {
 	const stores = useUserInfo(pinia);
 	const storesRoutesList = useRoutesList(pinia);
 	const { userInfos } = storeToRefs(stores);
-	storesRoutesList.setRoutesList(setFilterHasRolesMenu(dynamicRoutes[0].children, userInfos.value.roles));
+	const userRoles = userInfos.value?.roles || [];
+	storesRoutesList.setRoutesList(setFilterHasRolesMenu(dynamicRoutes[0].children, userRoles));
 	setCacheTagsViewRoutes();
 }
 
@@ -127,7 +141,16 @@ export function setFilterMenuAndCacheTagsViewRoutes() {
  * @returns 返回对比后有权限的路由项
  */
 export function hasRoles(roles: any, route: any) {
-	if (route.meta && route.meta.roles) return roles.some((role: any) => route.meta.roles.includes(role));
+	if (route.meta && route.meta.roles && Array.isArray(roles)) {
+		// 检查路由是否对所有角色可用（包含 'admin' 或 'common'）
+		const isAllRoles = route.meta.roles.some((metaRole: any) => typeof metaRole === 'string' && (metaRole === 'admin' || metaRole === 'common'));
+		if (isAllRoles) {
+			return true;
+		} else {
+			// 否则，检查用户角色 ID 是否在路由的 meta.roles 中
+			return route.meta.roles.some((metaRole: any) => roles.includes(metaRole));
+		}
+	}
 	else return true;
 }
 

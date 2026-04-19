@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia';
+import { Local } from '/@/utils/storage';
 
 export const useThemeConfig = defineStore('themeConfig', {
 	state: (): ThemeConfigState => ({
-		themeConfig: {
+		themeConfig: Local.get('themeConfig') || {
 			// 是否开启布局配置抽屉
 			isDrawer: false,
 
@@ -168,6 +169,7 @@ export const useThemeConfig = defineStore('themeConfig', {
 	actions: {
 		setThemeConfig(data: ThemeConfigState) {
 			this.themeConfig = data.themeConfig;
+			Local.set('themeConfig', this.themeConfig);
 		},
 	},
 });

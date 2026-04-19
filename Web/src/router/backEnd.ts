@@ -20,9 +20,9 @@ import { SysMenuApi } from '/@/api-services/api';
  * @method import.meta.glob
  * @link 参考：https://cn.vitejs.dev/guide/features.html#json
  */
-const layouModules: any = import.meta.glob('../layout/routerView/*.{vue,tsx}');
+const layoutModules: any = import.meta.glob('../layout/routerView/*.{vue,tsx}');
 const viewsModules: any = import.meta.glob('../views/**/*.{vue,tsx}');
-const dynamicViewsModules: Record<string, Function> = Object.assign({}, { ...layouModules }, { ...viewsModules });
+const dynamicViewsModules: Record<string, Function> = Object.assign({}, layoutModules, viewsModules);
 
 /**
  * 后端控制路由：初始化方法，防止刷新时路由丢失
@@ -50,7 +50,10 @@ export async function initBackEndControlRoutes() {
 	// 存储接口原始路由（未处理component），根据需求选择使用
 	useRequestOldRoutes().setRequestOldRoutes(res as string[]);
 	// 处理路由（component），替换 dynamicRoutes（/@/router/route）第一个顶级 children 的路由
-	dynamicRoutes[0].children = await backEndComponent(res);
+	const processedRoutes = await backEndComponent(res);
+	if (processedRoutes && processedRoutes.length > 0) {
+		dynamicRoutes[0].children = processedRoutes;
+	}
 	// 检查用户自定义首页设置
 	dynamicRoutes[0].redirect = Session.get('homepage') || dynamicRoutes[0].redirect;
 	// 添加动态路由
@@ -76,7 +79,12 @@ export async function setFilterMenuAndCacheTagsViewRoutes() {
  */
 export function setCacheTagsViewRoutes() {
 	const storesTagsView = useTagsViewRoutes(pinia);
-	storesTagsView.setTagsViewRoutes(formatTwoStageRoutes(formatFlatteningRoutes(dynamicRoutes))[0].children);
+	// 创建一个新的路由数组，只包含第一个顶级路由（layout）
+	const tempRoutes = [{
+		...dynamicRoutes[0],
+		children: dynamicRoutes[0].children || []
+	}];
+	storesTagsView.setTagsViewRoutes(formatTwoStageRoutes(formatFlatteningRoutes(tempRoutes))[0].children);
 }
 
 /**
@@ -85,7 +93,53 @@ export function setCacheTagsViewRoutes() {
  * @returns 返回替换后的路由数组
  */
 export function setFilterRouteEnd() {
-	let filterRouteEnd: any = formatTwoStageRoutes(formatFlatteningRoutes(dynamicRoutes));
+	// 创建一个新的路由数组，只包含第一个顶级路由（layout）
+	const tempRoutes = [{
+		...dynamicRoutes[0],
+		children: dynamicRoutes[0].children || []
+	}];
+	
+	// 添加报表详情路由
+	const reportDetailRoute = {
+		path: '/report/detail',
+		name: 'reportDetail',
+		component: () => import('../views/report/detail.vue'),
+		meta: {
+			title: '报表详情',
+			isHide: true,
+			roles: ['admin']
+		}
+	};
+	
+	// 添加报表预览路由
+	const reportPreviewRoute = {
+		path: '/report/preview',
+		name: 'reportPreview',
+		component: () => import('../views/report/preview.vue'),
+		meta: {
+			title: '报表预览',
+			isHide: true,
+			roles: ['admin']
+		}
+	};
+	
+	// 添加SQL编辑器测试路由
+	const reportTestEditorRoute = {
+		path: '/report/test-editor',
+		name: 'reportTestEditor',
+		component: () => import('../views/report/test-editor.vue'),
+		meta: {
+			title: 'SQL编辑器测试',
+			isHide: true,
+			roles: ['admin']
+		}
+	};
+	
+	tempRoutes[0].children.push(reportDetailRoute);
+	tempRoutes[0].children.push(reportPreviewRoute);
+	tempRoutes[0].children.push(reportTestEditorRoute);
+	
+	let filterRouteEnd: any = formatTwoStageRoutes(formatFlatteningRoutes(tempRoutes));
 	// notFoundAndNoPower 防止 404、401 不在 layout 布局中，不设置的话，404、401 界面将全屏显示
 	// 关联问题 No match found for location with path 'xxx'
 	filterRouteEnd[0].children = [...filterRouteEnd[0].children, ...notFoundAndNoPower];
@@ -152,16 +206,42 @@ export function backEndComponent(routes: any) {
  * @returns 返回处理成函数后的 component
  */
 export function dynamicImport(dynamicViewsModules: Record<string, Function>, component: string) {
+	// 从映射表中查找匹配的组件
 	const keys = Object.keys(dynamicViewsModules);
-	const matchKeys = keys.filter((key) => {
-		const k = key.replace(/..\/views|../, '');
-		return k.startsWith(`${component}`) || k.startsWith(`/${component}`);
+
+	// 尝试不同的路径格式来匹配组件
+	const normalizedComponent = component.startsWith('/') ? component : `/${component}`;
+	const matchPatterns = [
+		normalizedComponent,
+		`..${normalizedComponent}`,
+		`../views${normalizedComponent}`,
+		`../views/${component}`,
+	];
+
+	for (const pattern of matchPatterns) {
+		if (dynamicViewsModules[pattern]) {
+			return dynamicViewsModules[pattern];
+		}
+	}
+
+	// 尝试模糊匹配（查找以 component 结尾的键）
+	const matchKey = keys.find(key => {
+		const normalizedKey = key.replace(/^\.\.\//, '').replace(/\.vue$/, '');
+		return normalizedKey.endsWith(component) ||
+		       normalizedKey.endsWith(normalizedComponent) ||
+		       normalizedKey === `views${normalizedComponent}` ||
+		       normalizedKey === `views/${component}`;
 	});
-	if (matchKeys?.length === 1) {
-		const matchKey = matchKeys[0];
+
+	if (matchKey) {
 		return dynamicViewsModules[matchKey];
 	}
-	if (matchKeys?.length > 1) {
-		return false;
+
+	// 如果是 Layout 组件，返回 layout/index.vue
+	if (component === 'Layout') {
+		return dynamicViewsModules['../layout/index.vue'] || dynamicViewsModules['../layout/routerView/parent.vue'];
 	}
+
+	// 返回第一个匹配的组件作为后备
+	return dynamicViewsModules[keys[0]];
 }

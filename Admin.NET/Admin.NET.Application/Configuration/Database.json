@@ -38,7 +38,7 @@
           "EnableIncreTable": false // 启用表增量更新（只更新贴了特性[IncreTable]的实体表）
         },
         "SeedSettings": {
-          "EnableInitSeed": true, // 启用种子初始化（若种子没有变化建议关闭）
+          "EnableInitSeed": false, // 启用种子初始化（若种子没有变化建议关闭）
           "EnableIncreSeed": false // 启用种子增量更新（只更新贴了特性[IncreSeed]的种子表）
         }
       }
