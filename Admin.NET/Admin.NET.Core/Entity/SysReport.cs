@@ -58,6 +58,12 @@ public class SysReport : EntityBase
     public string ParamConfig { get; set; }
 
     /// <summary>
+    /// 是否启用
+    /// </summary>
+    [SugarColumn(ColumnDescription = "是否启用")]
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
     /// 状态
     /// </summary>
     [SugarColumn(ColumnDescription = "状态")]

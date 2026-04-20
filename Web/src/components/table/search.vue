@@ -50,6 +50,7 @@
                                     :clearable="!val.required"
                                     :shortcuts="shortcuts"
                                     :default-time="defaultTime"
+                                    unlink-panels
                                     v-else-if="val.type === 'daterange'"
                                     @change="val.change"
                                 />
@@ -193,26 +194,66 @@ const defaultTime = ref<[Date, Date]>([new Date(2000, 1, 1, 0, 0, 0), new Date(2
 /** 时间范围快捷选择 */
 const shortcuts = [
 	{
-		text: '7天内',
+		text: '本周',
 		value: () => {
-			const end = dayjs().endOf('day').toDate();
-			const start = dayjs().startOf('day').add(-7, 'day').toDate();
+			const start = dayjs().startOf('week').add(1, 'day').toDate();
+			const end = dayjs().endOf('week').add(1, 'day').toDate();
 			return [start, end];
 		},
 	},
 	{
-		text: '1个月内',
+		text: '上周',
 		value: () => {
-			const end = dayjs().endOf('day').toDate();
-			const start = dayjs().startOf('day').add(-1, 'month').toDate();
+			const start = dayjs().subtract(1, 'week').startOf('week').add(1, 'day').toDate();
+			const end = dayjs().subtract(1, 'week').endOf('week').add(1, 'day').toDate();
 			return [start, end];
 		},
 	},
 	{
-		text: '3个月内',
+		text: '本月',
 		value: () => {
-			const end = dayjs().endOf('day').toDate();
-			const start = dayjs().startOf('day').add(-3, 'month').toDate();
+			const start = dayjs().startOf('month').toDate();
+			const end = dayjs().endOf('month').toDate();
+			return [start, end];
+		},
+	},
+	{
+		text: '上月',
+		value: () => {
+			const start = dayjs().subtract(1, 'month').startOf('month').toDate();
+			const end = dayjs().subtract(1, 'month').endOf('month').toDate();
+			return [start, end];
+		},
+	},
+	{
+		text: '本季',
+		value: () => {
+			const start = dayjs().startOf('quarter').toDate();
+			const end = dayjs().endOf('quarter').toDate();
+			return [start, end];
+		},
+	},
+	{
+		text: '上季',
+		value: () => {
+			const start = dayjs().subtract(1, 'quarter').startOf('quarter').toDate();
+			const end = dayjs().subtract(1, 'quarter').endOf('quarter').toDate();
+			return [start, end];
+		},
+	},
+	{
+		text: '本年',
+		value: () => {
+			const start = dayjs().startOf('year').toDate();
+			const end = dayjs().endOf('year').toDate();
+			return [start, end];
+		},
+	},
+	{
+		text: '上年',
+		value: () => {
+			const start = dayjs().subtract(1, 'year').startOf('year').toDate();
+			const end = dayjs().subtract(1, 'year').endOf('year').toDate();
 			return [start, end];
 		},
 	},

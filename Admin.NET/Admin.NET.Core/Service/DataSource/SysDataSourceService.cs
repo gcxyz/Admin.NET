@@ -153,6 +153,76 @@ public class SysDataSourceService : IDynamicApiController, ITransient
     }
 
     /// <summary>
+    /// 执行SQL查询
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPost("executeSql")]
+    [ApiDescriptionSettings(Name = "执行SQL")]
+    public async Task<AdminResult<object>> ExecuteSql([FromBody] ExecuteSqlInput input)
+    {
+        try
+        {
+            // 获取数据源
+            var dataSource = await _rep.GetByIdAsync(input.DataSourceId);
+            if (dataSource == null)
+            {
+                return new AdminResult<object>
+                {
+                    Code = 500,
+                    Type = "error",
+                    Message = "数据源不存在",
+                    Result = null
+                };
+            }
+
+            // 创建SqlSugar客户端
+            var db = new SqlSugarClient(new ConnectionConfig
+            {
+                ConnectionString = dataSource.ConnectionString,
+                DbType = GetDbType(dataSource.DbType),
+                IsAutoCloseConnection = true
+            });
+
+            // 执行SQL查询
+            var result = await db.Ado.SqlQueryAsync<dynamic>(input.Sql);
+
+            // 将结果转换为小写字段名，确保前端能正确匹配
+            var resultList = new List<Dictionary<string, object>>();
+            foreach (var item in result)
+            {
+                var dict = new Dictionary<string, object>();
+                if (item is IDictionary<string, object> itemDict)
+                {
+                    foreach (var kvp in itemDict)
+                    {
+                        dict[kvp.Key.ToLower()] = kvp.Value;
+                    }
+                }
+                resultList.Add(dict);
+            }
+
+            return new AdminResult<object>
+            {
+                Code = 200,
+                Type = "success",
+                Message = "",
+                Result = resultList
+            };
+        }
+        catch (Exception ex)
+        {
+            return new AdminResult<object>
+            {
+                Code = 500,
+                Type = "error",
+                Message = ex.Message,
+                Result = null
+            };
+        }
+    }
+
+    /// <summary>
     /// 获取数据库类型
     /// </summary>
     /// <param name="dbType"></param>

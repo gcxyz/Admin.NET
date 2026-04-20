@@ -93,3 +93,21 @@ public class TestDataSourceConnectionInput
     [Required(ErrorMessage = "连接字符串不能为空")]
     public string ConnectionString { get; set; }
 }
+
+/// <summary>
+/// 执行SQL
+/// </summary>
+public class ExecuteSqlInput
+{
+    /// <summary>
+    /// 数据源ID
+    /// </summary>
+    [Required(ErrorMessage = "数据源ID不能为空")]
+    public long DataSourceId { get; set; }
+
+    /// <summary>
+    /// SQL语句
+    /// </summary>
+    [Required(ErrorMessage = "SQL语句不能为空")]
+    public string Sql { get; set; }
+}

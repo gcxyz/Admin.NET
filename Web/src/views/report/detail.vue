@@ -20,6 +20,9 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="是否启用" prop="enabled">
+          <el-switch v-model="formData.enabled" />
+        </el-form-item>
         <el-form-item label="描述">
           <el-input
             v-model="formData.description"
@@ -42,19 +45,19 @@
                 <div ref="editorRef" class="ace-editor" id="sql-editor"></div>
               </div>
               <div class="param-list-container">
-                <div class="param-list-header">参数列表 ({{ paramList.length }})</div>
+                <div class="param-list-header">参数列表 ({{ sqlParamList.length }})</div>
                 <div class="param-list-content">
-                  <div v-if="paramList.length === 0" class="no-params">暂无参数</div>
+                  <div v-if="sqlParamList.length === 0" class="no-params">暂无参数</div>
                   <div v-else>
-                    <div v-for="(param, index) in paramList" :key="index" class="param-item">
+                    <div v-for="(param, index) in sqlParamList" :key="index" class="param-item">
                       <el-button 
                         type="info" 
                         plain 
                         size="small" 
-                        @click="locateSqlVariable(param.name)"
+                        @click="locateSqlVariable(param)"
                         style="width: 100%"
                       >
-                        {{ param.name }}
+                        {{ param }}
                       </el-button>
                     </div>
                   </div>
@@ -92,12 +95,17 @@
                       <el-option label="下拉框" value="select" />
                       <el-option label="数字" value="number" />
                       <el-option label="日期" value="date" />
+                      <el-option label="日期范围" value="dateRange" />
                     </el-select>
                   </template>
                 </el-table-column>
                 <el-table-column label="选项" min-width="100">
                   <template #default="scope">
-                    <el-input v-model="scope.row.options" />
+                    <el-input 
+                      v-model="scope.row.options" 
+                      :disabled="scope.row.type !== 'select'"
+                      :placeholder="scope.row.type === 'select' ? '格式: value:name;...' : '仅下拉框可配置'"
+                    />
                   </template>
                 </el-table-column>
                 <el-table-column label="字典配置" min-width="200">
@@ -105,9 +113,10 @@
                     <el-input
                       :model-value="scope.row.dictConfigText || getDictTypeName(scope.row.dictConfig)"
                       readonly
-                      placeholder="请选择字典"
-                      @click="openDictDialog(scope.row, 'field')"
-                      style="cursor: pointer"
+                      :disabled="scope.row.type !== 'select'"
+                      placeholder="仅下拉框可配置"
+                      @click="scope.row.type === 'select' && openDictDialog(scope.row, 'field')"
+                      :style="scope.row.type === 'select' ? 'cursor: pointer' : 'cursor: not-allowed; opacity: 0.5'"
                     >
                       <template #suffix>
                         <el-icon style="cursor: pointer"><el-search /></el-icon>
@@ -115,9 +124,9 @@
                     </el-input>
                   </template>
                 </el-table-column>
-                <el-table-column label="列宽" min-width="80">
+                <el-table-column label="列宽(px)" min-width="100">
                   <template #default="scope">
-                    <el-input v-model="scope.row.width" />
+                    <el-input-number v-model="scope.row.width" :min="0" :step="10" placeholder="auto" style="width: 100%" />
                   </template>
                 </el-table-column>
                 <el-table-column label="显示" min-width="80">
@@ -173,7 +182,11 @@
                 </el-table-column>
                 <el-table-column label="选项" min-width="100">
                   <template #default="scope">
-                    <el-input v-model="scope.row.options" />
+                    <el-input 
+                      v-model="scope.row.options" 
+                      :disabled="scope.row.controlType !== 'select'"
+                      :placeholder="scope.row.controlType === 'select' ? '格式: value:name;...' : '仅下拉框可配置'"
+                    />
                   </template>
                 </el-table-column>
                 <el-table-column label="字典配置" min-width="200">
@@ -181,9 +194,10 @@
                     <el-input
                       :model-value="scope.row.dictConfigText || getDictTypeName(scope.row.dictConfig)"
                       readonly
-                      placeholder="请选择字典"
-                      @click="openDictDialog(scope.row, 'param')"
-                      style="cursor: pointer"
+                      :disabled="scope.row.controlType !== 'select'"
+                      placeholder="仅下拉框可配置"
+                      @click="scope.row.controlType === 'select' && openDictDialog(scope.row, 'param')"
+                      :style="scope.row.controlType === 'select' ? 'cursor: pointer' : 'cursor: not-allowed; opacity: 0.5'"
                     >
                       <template #suffix>
                         <el-icon style="cursor: pointer"><el-search /></el-icon>
@@ -240,17 +254,14 @@
               v-for="dictType in dictTypeList"
               :key="dictType.id"
               class="dict-type-item"
-              :class="{ 'is-active': selectedDictType?.id === dictType.id }"
-              @click="selectDictType(dictType)"
+              :class="{ 'is-active': selectedDictTypeId === dictType.id }"
+              @click="handleDictTypeSelect(dictType)"
             >
-              <el-radio
-                :model-value="selectedDictType?.id"
-                :label="dictType.id"
-                @change="selectDictType(dictType)"
-              >
-                <span class="dict-type-name">{{ dictType.name }}</span>
-                <span class="dict-type-code">{{ dictType.code }}</span>
-              </el-radio>
+              <span class="dict-type-radio">
+                <span class="radio-inner" :class="{ 'radio-checked': selectedDictTypeId === dictType.id }"></span>
+              </span>
+              <span class="dict-type-name">{{ dictType.name }}</span>
+              <span class="dict-type-code">{{ dictType.code }}</span>
             </div>
           </div>
         </div>
@@ -344,6 +355,7 @@ const formData = reactive({
   sql: '',
   fieldConfig: '',
   paramConfig: '',
+  enabled: true,
   status: '正常',
   menu: '未生成'
 });
@@ -362,6 +374,8 @@ const dataSourceList = ref<any[]>([]);
 const fieldList = ref<any[]>([]);
 
 // 参数列表
+const sqlParamList = ref<string[]>([]);
+// 参数设置列表
 const paramList = ref<any[]>([]);
 
 // 激活的标签页
@@ -610,7 +624,7 @@ const handleEditorMounted = async () => {
       console.error('Failed to add CSS class to editor element:', error);
     }
     
-    // 提取SQL变量并更新参数列表
+    // 提取SQL变量并更新参数列表（只读，不受参数设置影响）
     const extractSqlVariables = () => {
       try {
         const sql = editor.getValue();
@@ -622,21 +636,10 @@ const handleEditorMounted = async () => {
           variables.add(match[0]);
         }
         
-        // 更新参数列表，使用与参数设置表格一致的结构
-        const extractedVariables = Array.from(variables);
-        paramList.value = extractedVariables.map((variable, index) => ({
-          name: variable,
-          displayName: variable,
-          controlType: 'input',
-          options: '',
-          dictConfig: '',
-          endParam: '',
-          isQueryCondition: true,
-          isDisplayField: false
-        }));
+        // 只更新SQL参数列表（只读），不影响参数设置
+        sqlParamList.value = Array.from(variables);
         
-        console.log('SQL variables extracted:', extractedVariables);
-        console.log('Param list updated:', paramList.value);
+        console.log('SQL variables extracted:', sqlParamList.value);
       } catch (error) {
         console.error('Failed to extract SQL variables:', error);
       }
@@ -781,19 +784,37 @@ const loadReportDetail = async () => {
   if (id) {
     loading.value = true;
     try {
-      const res = await getAPI(ReportApi).apiSysReportDetailGet({ id: Number(id) });
-      const report = res.data.result;
-      Object.assign(formData, report);
-      // 解析字段配置
-      if (report.fieldConfig) {
-        fieldList.value = JSON.parse(report.fieldConfig);
+      const res = await getAPI(ReportApi).apiSysReportDetailGet(undefined, { params: { id: Number(id) } });
+      if (res.data.code === 200) {
+        const report = res.data.result;
+        Object.assign(formData, report);
+        // 解析字段配置
+        if (report.fieldConfig) {
+          fieldList.value = JSON.parse(report.fieldConfig);
+        }
+        // 解析参数配置
+        if (report.paramConfig) {
+          paramList.value = JSON.parse(report.paramConfig);
+        }
+        // 加载SQL到编辑器
+        if (report.sql && editor) {
+          editor.setValue(report.sql);
+          editor.clearSelection();
+          // 从SQL中提取参数列表
+          const variableRegex = /@[\w\u4e00-\u9fa5]+/g;
+          const variables = new Set<string>();
+          let match;
+          while ((match = variableRegex.exec(report.sql)) !== null) {
+            variables.add(match[0]);
+          }
+          sqlParamList.value = Array.from(variables);
+        }
+      } else {
+        ElMessage.error(res.data.message || '获取报表详情失败');
       }
-      // 解析参数配置
-      if (report.paramConfig) {
-        paramList.value = JSON.parse(report.paramConfig);
-      }
-    } catch (error) {
-      ElMessage.error('获取报表详情失败');
+    } catch (error: any) {
+      console.error('获取报表详情失败:', error);
+      ElMessage.error('获取报表详情失败: ' + (error.message || ''));
     } finally {
       loading.value = false;
     }
@@ -826,10 +847,16 @@ const dictDataList = ref<any[]>([]);
 
 // 字典选择弹窗相关
 const dictDialogVisible = ref(false);
-const selectedDictType = ref<any>(null);
+const selectedDictTypeId = ref<number | null>(null);
 const currentDictDataList = ref<any[]>([]);
 const currentEditRow = ref<any>(null);
 const currentEditType = ref('field'); // 'field' 或 'param'
+
+// 获取当前选中的字典类型对象
+const selectedDictType = computed(() => {
+  if (!selectedDictTypeId.value) return null;
+  return dictTypeList.value.find((item: any) => item.id === selectedDictTypeId.value) || null;
+});
 
 // 加载表名列表
 const loadTableList = async () => {
@@ -873,8 +900,6 @@ const loadDictTypeList = async () => {
       // 只显示启用的字典类型
       dictTypeList.value = res.data.result.filter((item: any) => item.status === 1);
       console.log('Dict type list loaded:', dictTypeList.value);
-      // 显示成功提示
-      ElMessage.success(`字典类型加载成功，共 ${dictTypeList.value.length} 条`);
     } else {
       throw new Error(`获取字典类型列表失败，错误码: ${res.data.code}`);
     }
@@ -938,17 +963,24 @@ const openDictDialog = (row: any, type: string) => {
   currentEditType.value = type;
   dictDialogVisible.value = true;
   // 重置选择
-  selectedDictType.value = null;
+  selectedDictTypeId.value = null;
   currentDictDataList.value = [];
 };
 
-// 选择字典类型
-const selectDictType = async (dictType: any) => {
-  selectedDictType.value = dictType;
-  console.log('Selected dict type:', dictType);
-  // 加载对应的字典数据
-  await loadDictDataList(dictType.id);
-  currentDictDataList.value = dictDataList.value;
+// 监听字典类型ID变化，自动加载字典数据
+watch(selectedDictTypeId, async (newId) => {
+  if (newId) {
+    console.log('Dict type changed to ID:', newId);
+    await loadDictDataList(newId);
+    currentDictDataList.value = dictDataList.value;
+  } else {
+    currentDictDataList.value = [];
+  }
+});
+
+// 处理字典类型选择
+const handleDictTypeSelect = (dictType: any) => {
+  selectedDictTypeId.value = dictType.id;
 };
 
 // 确认字典选择
@@ -1218,7 +1250,7 @@ const parseSqlFields = (fieldsStr: string) => {
       dictConfig: '',
       width: 'auto',
       show: true,
-      query: true,
+      query: false,
       total: false
     };
   });
@@ -1271,7 +1303,15 @@ const generateParams = () => {
       }
       
       console.log('uniqueParams:', uniqueParams);
-      paramList.value = uniqueParams;
+      // 将SQL中提取的参数初始化为参数设置，但不覆盖用户已编辑的内容
+      // 如果paramList中已有同名参数，则保留用户的编辑
+      for (const newParam of uniqueParams) {
+        const existingIndex = paramList.value.findIndex((p: any) => p.name === newParam.name);
+        if (existingIndex === -1) {
+          // 不存在则添加
+          paramList.value.push(newParam);
+        }
+      }
       console.log('paramList.value:', paramList.value);
       ElMessage.success('参数生成成功');
     } catch (error) {
