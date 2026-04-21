@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="report-preview-container">
     <el-card class="box-card">
       <template #header>
@@ -21,11 +21,19 @@
             <!-- 参数配置查询条件 -->
             <el-col :span="6" v-for="(param, index) in queryParamList" :key="'param-' + index">
               <el-form-item :label="param.displayName || param.name">
-                <el-input v-model="paramValues[param.name]" v-if="param.controlType === 'input'" placeholder="请输入" />
-                <el-select v-model="paramValues[param.name]" v-else-if="param.controlType === 'select'" placeholder="请选择" style="width: 100%" clearable filterable>
+                <el-input v-model="paramValues[param.name]" v-if="param.controlType === 'input'" placeholder="请输入" :disabled="param.lockRange" />
+                <el-select v-model="paramValues[param.name]" v-else-if="param.controlType === 'select'" placeholder="请选择" style="width: 100%" clearable filterable :disabled="param.lockRange">
                   <template v-if="param.dictConfig">
                     <el-option
                       v-for="option in getDictOptions(param.dictConfig)"
+                      :key="option.value"
+                      :label="option.label"
+                      :value="option.value"
+                    />
+                  </template>
+                  <template v-else-if="param.optionsSql">
+                    <el-option
+                      v-for="option in getSqlOptions(param.optionsSql)"
                       :key="option.value"
                       :label="option.label"
                       :value="option.value"
@@ -47,6 +55,7 @@
                   placeholder="选择日期"
                   style="width: 100%"
                   value-format="YYYY-MM-DD"
+                  :disabled="param.lockRange"
                 />
                 <el-date-picker
                   v-else-if="param.controlType === 'dateRange'"
@@ -59,18 +68,28 @@
                   value-format="YYYY-MM-DD"
                   unlink-panels
                   :shortcuts="dateShortcuts"
+                  :disabled="param.lockRange"
+                  @change="(val) => onDateRangeChange(val, param, 'param')"
                 />
-                <el-input-number v-else-if="param.controlType === 'number'" v-model="paramValues[param.name]" :controls="false" style="width: 100%" />
+                <el-input-number v-else-if="param.controlType === 'number'" v-model="paramValues[param.name]" :controls="false" style="width: 100%" :disabled="param.lockRange" />
               </el-form-item>
             </el-col>
             <!-- 字段配置查询条件 -->
             <el-col :span="6" v-for="(field, index) in queryFields" :key="'field-' + index">
               <el-form-item :label="field.fieldText || field.fieldName">
-                <el-input v-model="fieldQueryValues[field.fieldName]" v-if="field.type === 'input'" placeholder="请输入" />
-                <el-select v-model="fieldQueryValues[field.fieldName]" v-else-if="field.type === 'select'" placeholder="请选择" style="width: 100%" clearable filterable>
+                <el-input v-model="fieldQueryValues[field.fieldName]" v-if="field.type === 'input'" placeholder="请输入" :disabled="field.lockRange" />
+                <el-select v-model="fieldQueryValues[field.fieldName]" v-else-if="field.type === 'select'" placeholder="请选择" style="width: 100%" clearable filterable :disabled="field.lockRange">
                   <template v-if="field.dictConfig">
                     <el-option
                       v-for="option in getDictOptions(field.dictConfig)"
+                      :key="option.value"
+                      :label="option.label"
+                      :value="option.value"
+                    />
+                  </template>
+                  <template v-else-if="field.optionsSql">
+                    <el-option
+                      v-for="option in getSqlOptions(field.optionsSql)"
                       :key="option.value"
                       :label="option.label"
                       :value="option.value"
@@ -92,6 +111,7 @@
                   placeholder="选择日期"
                   style="width: 100%"
                   value-format="YYYY-MM-DD"
+                  :disabled="field.lockRange"
                 />
                 <el-date-picker
                   v-else-if="field.type === 'dateRange'"
@@ -104,16 +124,18 @@
                   value-format="YYYY-MM-DD"
                   unlink-panels
                   :shortcuts="dateShortcuts"
+                  :disabled="field.lockRange"
+                  @change="(val) => onDateRangeChange(val, field, 'field')"
                 />
                 <div v-else-if="field.type === 'number'" style="display: flex; gap: 8px; width: 100%">
-                  <el-select v-model="fieldQueryOperators[field.fieldName]" placeholder="操作符" style="width: 90px">
+                  <el-select v-model="fieldQueryOperators[field.fieldName]" placeholder="操作符" style="width: 50px" :disabled="field.lockRange">
                     <el-option label="=" value="=" />
                     <el-option label=">" value=">" />
                     <el-option label=">=" value=">=" />
                     <el-option label="<" value="<" />
                     <el-option label="<=" value="<=" />
                   </el-select>
-                  <el-input-number v-model="fieldQueryValues[field.fieldName]" :controls="false" style="flex: 1" />
+                  <el-input-number v-model="fieldQueryValues[field.fieldName]" :controls="false" style="flex: 1; width: 100%" :disabled="field.lockRange" />
                 </div>
               </el-form-item>
             </el-col>
@@ -123,7 +145,17 @@
 
       <!-- 报表结果区域 -->
       <div class="result-container">
-        <el-table v-loading="loading" :data="tableData" style="width: 100%" border stripe :summary-method="getSummaries" show-summary @sort-change="handleSortChange">
+        <el-table 
+        v-loading="loading" 
+        :data="tableData" 
+        style="width: 100%" 
+        border 
+        stripe 
+        :summary-method="getSummaries" 
+        show-summary 
+        @sort-change="handleSortChange"
+        :default-sort="defaultSort"
+      >
           <el-table-column
             v-for="field in displayFields"
             :key="field.fieldName"
@@ -131,9 +163,23 @@
             :label="field.fieldText || field.fieldName"
             :width="field.width && field.width !== 'auto' ? field.width + 'px' : undefined"
             :min-width="field.width && field.width !== 'auto' ? undefined : 120"
+            :sortable="true"
+            :sort-orders="['ascending', 'descending', null]"
             show-overflow-tooltip
-            sortable="custom"
           >
+            <template #header="{ column }">
+              <div class="custom-header" style="display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
+                <span v-if="shouldShowSortLabel(field)" class="sort-icon">
+                  <svg v-if="field.orderType === 'asc'" style="width: 14px; height: 14px; color: #409eff;" viewBox="0 0 1024 1024" fill="currentColor">
+                    <path d="M840.5 719H530v113c0 4.4-3.6 8-8 8h-20c-4.4 0-8-3.6-8-8V719H183.5c-14.2 0-21.3-17.2-11.3-27.3l328-328.2c4.4-4.4 10-6.6 15.8-6.6 5.8 0 11.4 2.2 15.8 6.6l328 328.2c10 10.1 2.9 27.3-11.3 27.3z" />
+                  </svg>
+                  <svg v-else style="width: 14px; height: 14px; color: #f56c6c;" viewBox="0 0 1024 1024" fill="currentColor">
+                    <path d="M840.5 305H530V192c0-4.4-3.6-8-8-8h-20c-4.4 0-8 3.6-8 8v113H183.5c-14.2 0-21.3 17.2-11.3 27.3l328 328.2c4.4 4.4 10 6.6 15.8 6.6 5.8 0 11.4-2.2 15.8-6.6l328-328.2c10-10.1 2.9-27.3-11.3-27.3z" />
+                  </svg>
+                </span>
+                <span>{{ column.label }}</span>
+              </div>
+            </template>
             <template #default="{ row }">
               <span :class="{ 'total-cell': row._isSummary && field.total }">{{ getCellValue(row, field) }}</span>
             </template>
@@ -157,7 +203,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getAPI } from '/@/utils/axios-utils';
 import { ReportApi } from '/@/api-services/apis/sys-report-api';
@@ -187,15 +233,20 @@ const queryParams = reactive({
   pageSize: 10
 });
 
-const sortState = reactive({
-  prop: '',
-  order: ''
-});
+// 多列排序状态：key是列名，value是排序方向'ascending'|'descending'|''
+const columnSortState = reactive<Record<string, 'ascending' | 'descending' | ''>>({});
+const isFirstLoad = ref(true); // 标记是否是第一次加载
 
 const fieldList = ref<any[]>([]);
 
 const displayFields = computed(() => {
-  return (fieldList.value || []).filter((field: any) => field && field.show !== false);
+  const fields = (fieldList.value || []).filter((field: any) => field && field.show !== false);
+  // 按sort字段排序
+  return fields.sort((a, b) => {
+    const sortA = a.sort ? Number(a.sort) : 999;
+    const sortB = b.sort ? Number(b.sort) : 999;
+    return sortA - sortB;
+  });
 });
 
 const queryFields = computed(() => {
@@ -217,6 +268,7 @@ const fieldQueryValues = reactive<Record<string, any>>({});
 const fieldQueryOperators = reactive<Record<string, string>>({});
 
 const dictOptionCache = reactive<Record<number, any[]>>({});
+const sqlOptionCache = reactive<Record<string, any[]>>({});
 
 // 获取字典选项（响应式）
 const getDictOptions = (dictConfigId: number) => {
@@ -227,6 +279,50 @@ const getDictOptions = (dictConfigId: number) => {
   const options = dictOptionCache[id] || [];
   console.log('getDictOptions 被调用, id:', id, '缓存数据:', options);
   return options;
+};
+
+// 获取SQL选项（响应式）
+const getSqlOptions = (optionsSql: string) => {
+  if (!optionsSql || !optionsSql.trim()) return [];
+  const key = optionsSql.trim();
+  // 访问 sqlOptionCache 以建立响应式依赖
+  void sqlOptionCache[key];
+  const options = sqlOptionCache[key] || [];
+  console.log('getSqlOptions 被调用, SQL:', key, '缓存数据:', options);
+  return options;
+};
+
+// 加载SQL选项
+const loadSqlOptions = async (optionsSql: string) => {
+  const key = optionsSql?.trim();
+  if (!key || sqlOptionCache[key] || !dataSourceId.value) return;
+  
+  try {
+    console.log('加载SQL选项, SQL:', key);
+    const queryRes = await service.post('/api/sysDataSource/executeSql', { 
+      sql: key, 
+      dataSourceId: dataSourceId.value 
+    });
+    
+    if (queryRes.data.code === 200 && queryRes.data.result) {
+      const result = queryRes.data.result || [];
+      console.log('SQL查询原始数据:', result);
+      
+      // 解析结果，取第一个字段为value，第二个为label
+      sqlOptionCache[key] = result.map((item: any) => {
+        const keys = Object.keys(item);
+        const value = keys.length > 0 ? item[keys[0]] : '';
+        const label = keys.length > 1 ? item[keys[1]] : value;
+        return { value, label };
+      }).filter((opt: any) => opt.value !== undefined && opt.value !== null);
+      
+      console.log('SQL选项处理后:', sqlOptionCache[key]);
+    } else {
+      console.error('SQL查询接口返回错误码:', queryRes.data.code, queryRes.data.message);
+    }
+  } catch (e) {
+    console.error('加载SQL选项失败:', e);
+  }
 };
 
 const dateShortcuts = [
@@ -299,32 +395,49 @@ const dateShortcuts = [
 const tableData = computed(() => {
   let data = [...reportData.value];
   
-  // 应用排序
-  if (sortState.prop && sortState.order) {
-    const field = displayFields.value.find((f: any) => (f.fieldText || f.fieldName) === sortState.prop);
-    if (field) {
-      data.sort((a, b) => {
-        let valA = getCellValue(a, field);
-        let valB = getCellValue(b, field);
-        
-        // 转换为数字进行比较
-        const numA = Number(valA);
-        const numB = Number(valB);
-        
-        if (!isNaN(numA) && !isNaN(numB)) {
-          return sortState.order === 'ascending' ? numA - numB : numB - numA;
-        }
-        
-        // 字符串比较
-        valA = String(valA);
-        valB = String(valB);
-        if (sortState.order === 'ascending') {
-          return valA.localeCompare(valB, 'zh-CN');
-        } else {
-          return valB.localeCompare(valA, 'zh-CN');
-        }
-      });
+  // 找到当前有效的排序列（优先用户设置的，否则默认配置的）
+  let activeSortField = null;
+  let activeOrder = '';
+  
+  // 先看是否有用户设置的排序
+  for (const field of displayFields.value) {
+    const columnName = field.fieldText || field.fieldName;
+    if (columnSortState[columnName] && columnSortState[columnName] !== '') {
+      activeSortField = field;
+      activeOrder = columnSortState[columnName];
+      break;
     }
+  }
+  
+  // 如果用户没设置，看是否有默认配置的排序
+  if (!activeSortField) {
+    activeSortField = displayFields.value.find((f: any) => f.orderType && (f.orderType === 'asc' || f.orderType === 'desc'));
+    if (activeSortField) {
+      activeOrder = activeSortField.orderType === 'asc' ? 'ascending' : 'descending';
+    }
+  }
+  
+  // 执行排序
+  if (activeSortField && activeOrder) {
+    data.sort((a, b) => {
+      let valA = getCellValue(a, activeSortField);
+      let valB = getCellValue(b, activeSortField);
+      
+      const numA = Number(valA);
+      const numB = Number(valB);
+      
+      if (!isNaN(numA) && !isNaN(numB)) {
+        return activeOrder === 'ascending' ? numB - numA : numA - numB;
+      }
+      
+      valA = String(valA);
+      valB = String(valB);
+      if (activeOrder === 'ascending') {
+        return valB.localeCompare(valA, 'zh-CN');
+      } else {
+        return valA.localeCompare(valB, 'zh-CN');
+      }
+    });
   }
   
   const start = (queryParams.page - 1) * queryParams.pageSize;
@@ -335,6 +448,34 @@ const tableData = computed(() => {
 const hasTotalFields = computed(() => {
   return displayFields.value.some((field: any) => field.total);
 });
+
+// 默认排序配置（给Element Plus用）
+const defaultSort = computed(() => {
+  const firstSortField = displayFields.value.find((f: any) => f.orderType && (f.orderType === 'asc' || f.orderType === 'desc'));
+  if (firstSortField) {
+    return {
+      prop: firstSortField.fieldText || firstSortField.fieldName,
+      order: firstSortField.orderType === 'asc' ? 'ascending' : 'descending'
+    };
+  }
+  return {};
+});
+
+// 判断是否应该在表头显示排序标签
+const shouldShowSortLabel = (field: any) => {
+  // 只有配置了orderType的列才显示
+  return field.orderType && (field.orderType === 'asc' || field.orderType === 'desc');
+};
+
+// 获取排序标签文本
+const getSortLabel = (field: any) => {
+  if (field.orderType === 'asc') {
+    return '升序';
+  } else if (field.orderType === 'desc') {
+    return '降序';
+  }
+  return '';
+};
 
 const parseFieldOptions = (optionsStr: string) => {
   if (!optionsStr) return [];
@@ -366,6 +507,93 @@ const loadDictOptions = async (dictConfigId: number) => {
   }
 };
 
+// 日期范围默认值映射（月数）
+const getDateRangeMonths = (range: string): number => {
+  switch (range) {
+    case '1个月内': return 1;
+    case '3个月内': return 3;
+    case '6个月内': return 6;
+    case '1年内': return 12;
+    default: return 1;
+  }
+};
+
+// 日期范围变更时验证
+const onDateRangeChange = (val: any[], item: any, source: 'field' | 'param') => {
+  if (!val || val.length !== 2 || !val[0] || !val[1]) return;
+  
+  const defaultRange = item.defaultRange;
+  if (!defaultRange) return;
+  
+  const maxMonths = getDateRangeMonths(defaultRange);
+  const start = new Date(val[0]);
+  const end = new Date(val[1]);
+  
+  // 计算两个日期的月份差
+  const monthsDiff = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+  const daysDiff = (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24);
+  
+  // 计算最大允许的天数（近似月数*30天）
+  const maxDays = maxMonths * 30;
+  
+  if (monthsDiff > maxMonths || daysDiff > maxDays) {
+    const label = source === 'field' ? (item.fieldText || item.fieldName) : (item.displayName || item.name);
+    ElMessage.warning(`${label}：日期范围超过${defaultRange}限制（当前${Math.floor(daysDiff)}天，最大允许约${maxDays}天）`);
+    
+    // 恢复为默认范围
+    const today = new Date();
+    const startDate = new Date(today);
+    startDate.setMonth(startDate.getMonth() - maxMonths);
+    const fmt = (d: Date) => d.toISOString().split('T')[0];
+    
+    if (source === 'field') {
+      fieldQueryValues[item.fieldName] = [fmt(startDate), fmt(today)];
+    } else {
+      paramValues[item.name] = [fmt(startDate), fmt(today)];
+    }
+  }
+};
+
+// 应用默认范围：报表加载时自动按默认范围赋值查询条件
+const applyDefaultRanges = (items: any[], queryValues: Record<string, any>, source: 'field' | 'param') => {
+  items.forEach((item: any) => {
+    const controlType = source === 'field' ? item.type : item.controlType;
+    const name = source === 'field' ? item.fieldName : item.name;
+    const defaultRange = item.defaultRange;
+
+    if (!defaultRange && defaultRange !== 0) return;
+
+    if (controlType === 'input') {
+      queryValues[name] = defaultRange;
+    } else if (controlType === 'select') {
+      // 下拉框：defaultRange 是索引值，从选项列表中取对应的值
+      const dictKey = source === 'field' ? item.dictConfig : item.dictConfig;
+      const optionsSql = item.optionsSql;
+      if (optionsSql && sqlOptionCache[optionsSql]) {
+        const opts = sqlOptionCache[optionsSql];
+        const idx = Number(defaultRange);
+        if (opts[idx]) queryValues[name] = opts[idx].value;
+      } else if (dictKey && dictOptionMap[dictKey]) {
+        const opts = dictOptionMap[dictKey];
+        const idx = Number(defaultRange);
+        if (opts[idx]) queryValues[name] = opts[idx].value;
+      }
+    } else if (controlType === 'number') {
+      queryValues[name] = Number(defaultRange);
+    } else if (controlType === 'date') {
+      queryValues[name] = defaultRange;
+    } else if (controlType === 'dateRange') {
+      // 日期范围：按字面意思计算起止日期（今天往前推指定月数 ~ 今天）
+      const today = new Date();
+      const months = getDateRangeMonths(defaultRange);
+      const startDate = new Date(today);
+      startDate.setMonth(startDate.getMonth() - months);
+      const fmt = (d: Date) => d.toISOString().split('T')[0];
+      queryValues[name] = [fmt(startDate), fmt(today)];
+    }
+  });
+};
+
 const loadReportDetail = async () => {
   if (!reportId.value) {
     ElMessage.error('报表ID不存在');
@@ -389,24 +617,46 @@ const loadReportDetail = async () => {
             if (field && field.show === undefined) field.show = true;
             if (field && field.query === undefined) field.query = false;
             if (field && field.total === undefined) field.total = false;
+            if (field && field.defaultRange === undefined) field.defaultRange = '';
+            if (field && field.lockRange === undefined) field.lockRange = false;
           });
 
-          const dictLoadPromises: Promise<void>[] = [];
-          console.log('开始加载字段字典，queryFields:', queryFields.value);
+          // 检测并处理重复的fieldText，避免后端ExpandoObject键冲突
+          const textCount: Record<string, number> = {};
+          fieldList.value.forEach((f: any) => {
+            const key = f.fieldText || f.fieldName;
+            textCount[key] = (textCount[key] || 0) + 1;
+          });
+          const usedNames: Record<string, number> = {};
+          fieldList.value.forEach((f: any) => {
+            const key = f.fieldText || f.fieldName;
+            if (textCount[key] > 1) {
+              usedNames[key] = (usedNames[key] || 0) + 1;
+              if (usedNames[key] > 1) {
+                f.fieldText = `${key}_${usedNames[key] - 1}`;
+              }
+            }
+          });
+
+          const loadPromises: Promise<void>[] = [];
+          console.log('开始加载字段字典和SQL选项，queryFields:', queryFields.value);
           console.log('fieldConfig 原始数据:', report.fieldConfig);
           queryFields.value.forEach((field: any) => {
             console.log('检查字段:', field.fieldName, 'type:', field.type, 'type类型:', typeof field.type, 'dictConfig:', field.dictConfig, 'dictConfig类型:', typeof field.dictConfig);
             if (field.type === 'select') {
               if (field.dictConfig) {
                 console.log('添加字典加载任务, dictConfig:', field.dictConfig);
-                dictLoadPromises.push(loadDictOptions(field.dictConfig));
+                loadPromises.push(loadDictOptions(field.dictConfig));
+              } else if (field.optionsSql) {
+                console.log('添加SQL选项加载任务, optionsSql:', field.optionsSql);
+                loadPromises.push(loadSqlOptions(field.optionsSql));
               }
             }
           });
 
-          // 等待所有字典选项加载完成
-          if (dictLoadPromises.length > 0) {
-            await Promise.all(dictLoadPromises);
+          // 等待所有选项加载完成
+          if (loadPromises.length > 0) {
+            await Promise.all(loadPromises);
           }
         } catch (e) {
           console.error('解析字段配置失败:', e);
@@ -424,21 +674,27 @@ const loadReportDetail = async () => {
               } else {
                 paramValues[param.name] = '';
               }
+              if (param && param.defaultRange === undefined) param.defaultRange = '';
+              if (param && param.lockRange === undefined) param.lockRange = false;
             }
           });
 
-          // 加载参数字典选项
-          const paramDictPromises: Promise<void>[] = [];
+          // 加载参数字典选项和SQL选项
+          const paramLoadPromises: Promise<void>[] = [];
           queryParamList.value.forEach((param: any) => {
             if (param.controlType === 'select') {
               if (param.dictConfig) {
-                paramDictPromises.push(loadDictOptions(param.dictConfig));
+                paramLoadPromises.push(loadDictOptions(param.dictConfig));
+              } else if (param.optionsSql) {
+                paramLoadPromises.push(loadSqlOptions(param.optionsSql));
               }
             }
           });
-          if (paramDictPromises.length > 0) {
-            await Promise.all(paramDictPromises);
+          if (paramLoadPromises.length > 0) {
+            await Promise.all(paramLoadPromises);
           }
+          // 应用参数默认范围
+          applyDefaultRanges(queryParamList.value, paramValues, 'param');
         } catch (e) {
           console.error('解析参数配置失败:', e);
           paramList.value = [];
@@ -455,6 +711,9 @@ const loadReportDetail = async () => {
           fieldQueryValues[field.fieldName] = '';
         }
       });
+
+      // 应用默认范围：报表加载时自动按默认范围赋值查询条件
+      applyDefaultRanges(queryFields.value, fieldQueryValues, 'field');
     } else {
       ElMessage.error(res.data.message || '获取报表详情失败');
       goBack();
@@ -469,11 +728,23 @@ const loadReportDetail = async () => {
 };
 
 const getCellValue = (row: any, field: any) => {
+  // 格式化数字的辅助函数
+  const formatNumber = (val: any) => {
+    // 只有当字段类型是数字且配置了小数位时才格式化
+    if (field.type === 'number' && field.decimalPlaces !== undefined && field.decimalPlaces !== null && field.decimalPlaces !== '') {
+      const num = Number(val);
+      if (!isNaN(num)) {
+        return num.toFixed(field.decimalPlaces);
+      }
+    }
+    return val;
+  };
+
   if (row._isSummary) {
     if (field.total) {
       const key = field.fieldText && field.fieldText.trim() !== '' ? field.fieldText : field.fieldName;
       const val = row[key];
-      return typeof val === 'number' ? val.toFixed(2) : val;
+      return typeof val === 'number' ? formatNumber(val) : val;
     }
     const key = field.fieldText && field.fieldText.trim() !== '' ? field.fieldText : field.fieldName;
     return row[key] || '';
@@ -481,18 +752,18 @@ const getCellValue = (row: any, field: any) => {
   
   // 优先级1: 直接使用 fieldText（列别名）
   if (field.fieldText && field.fieldText.trim() !== '' && row[field.fieldText] !== undefined) {
-    return row[field.fieldText];
+    return formatNumber(row[field.fieldText]);
   }
   
   // 优先级2: 使用 fieldName
   if (row[field.fieldName] !== undefined) {
-    return row[field.fieldName];
+    return formatNumber(row[field.fieldName]);
   }
   
   // 优先级3: 忽略大小写精确匹配
   for (const rowKey of Object.keys(row)) {
     if (rowKey.toLowerCase() === field.fieldName.toLowerCase()) {
-      return row[rowKey];
+      return formatNumber(row[rowKey]);
     }
   }
   
@@ -500,7 +771,7 @@ const getCellValue = (row: any, field: any) => {
   if (field.fieldText && field.fieldText.trim() !== '') {
     for (const rowKey of Object.keys(row)) {
       if (rowKey.toLowerCase() === field.fieldText.toLowerCase()) {
-        return row[rowKey];
+        return formatNumber(row[rowKey]);
       }
     }
   }
@@ -512,10 +783,11 @@ const getCellValue = (row: any, field: any) => {
     const fieldTextLower = field.fieldText ? field.fieldText.toLowerCase() : '';
     
     if (rowKeyLower.includes(fieldNameLower) || fieldNameLower.includes(rowKeyLower)) {
-      return row[rowKey];
+      return formatNumber(row[rowKey]);
     }
+    
     if (fieldTextLower && (rowKeyLower.includes(fieldTextLower) || fieldTextLower.includes(rowKeyLower))) {
-      return row[rowKey];
+      return formatNumber(row[rowKey]);
     }
   }
   
@@ -638,20 +910,121 @@ const replaceSqlParams = (baseSql: string): string => {
   return sql;
 };
 
+// 修复SQL中重复的列别名（直接修改SQL字符串）
+// 策略：解析SELECT字段列表，对重复的别名添加 _1, _2 后缀
+const fixDuplicateSqlAliases = (sql: string, fields: any[]): string => {
+  // 找到SELECT和FROM之间的部分（注意处理嵌套SELECT）
+  const selectIdx = sql.search(/\bSELECT\b/i);
+  if (selectIdx === -1) return sql;
+
+  // 从SELECT后面开始，找到最外层的FROM（不在子查询括号内）
+  const selectPart = sql.substring(selectIdx);
+  let depth = 0;
+  let fromIdx = -1;
+  let inSq = false;
+  let inDq = false;
+  for (let i = 7; i < selectPart.length; i++) { // 跳过 "SELECT "
+    const ch = selectPart[i];
+    if (ch === "'" && !inDq) { inSq = !inSq; continue; }
+    if (ch === '"' && !inSq) { inDq = !inDq; continue; }
+    if (!inSq && !inDq) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (depth === 0 && selectPart.substring(i, i + 5).toUpperCase() === 'FROM ') {
+        fromIdx = i;
+        break;
+      }
+    }
+  }
+  if (fromIdx === -1) return sql;
+
+  const prefix = sql.substring(0, selectIdx);
+  const selectKw = selectPart.substring(0, 7);
+  const selectFieldsStr = selectPart.substring(7, fromIdx);
+  const suffix = sql.substring(selectIdx + fromIdx);
+
+  // 按逗号分割字段列表（处理括号嵌套、引号、CASE WHEN...END）
+  const fieldParts: string[] = [];
+  let current = '';
+  let parenDepth = 0;
+  let caseDepth = 0;
+  inSq = false;
+  inDq = false;
+  for (let i = 0; i < selectFieldsStr.length; i++) {
+    const ch = selectFieldsStr[i];
+    if (ch === "'" && !inDq) { inSq = !inSq; current += ch; continue; }
+    if (ch === '"' && !inSq) { inDq = !inDq; current += ch; continue; }
+    if (!inSq && !inDq) {
+      // CASE 关键字
+      if (selectFieldsStr.substring(i, i + 4).toUpperCase() === 'CASE' && (i + 4 >= selectFieldsStr.length || /\s/.test(selectFieldsStr[i + 4]))) {
+        caseDepth++;
+      }
+      // END 关键字（后跟空格、逗号或换行）
+      if (selectFieldsStr.substring(i, i + 3).toUpperCase() === 'END' && (i + 3 >= selectFieldsStr.length || /[\s,)\n\r]/.test(selectFieldsStr[i + 3]))) {
+        if (caseDepth > 0) caseDepth--;
+      }
+      if (ch === '(') { parenDepth++; current += ch; continue; }
+      if (ch === ')') { parenDepth--; current += ch; continue; }
+      if (ch === ',' && parenDepth === 0 && caseDepth === 0) {
+        fieldParts.push(current.trim());
+        current = '';
+        continue;
+      }
+    }
+    current += ch;
+  }
+  if (current.trim()) fieldParts.push(current.trim());
+
+  // 从每个字段提取别名
+  const aliasCount: Record<string, number> = {};
+  const fieldAliases: string[] = [];
+  fieldParts.forEach((part) => {
+    const m = part.match(/\s+(?:as\s+)?([^\s,()]+)$/i);
+    if (m) {
+      const alias = m[1].replace(/[,;]+$/, '');
+      fieldAliases.push(alias);
+      aliasCount[alias] = (aliasCount[alias] || 0) + 1;
+    } else {
+      fieldAliases.push('');
+    }
+  });
+
+  const hasDuplicates = Object.values(aliasCount).some(c => c > 1);
+  if (!hasDuplicates) return sql;
+
+  // 对重复别名添加后缀
+  const aliasSeen: Record<string, number> = {};
+  const rewrittenParts = fieldParts.map((part, idx) => {
+    const alias = fieldAliases[idx];
+    if (!alias || aliasCount[alias] <= 1) return part;
+
+    aliasSeen[alias] = (aliasSeen[alias] || 0) + 1;
+    const occ = aliasSeen[alias];
+    if (occ <= 1) return part;
+
+    const newAlias = `${alias}_${occ - 1}`;
+    // 替换末尾的别名
+    const m = part.match(/^(.*?)(\s+(?:as\s+)?)\s*([^\s,()]+)$/i);
+    if (m) return `${m[1]}${m[2]} ${newAlias}`;
+    return part;
+  });
+
+  return prefix + selectKw + rewrittenParts.join(', ') + ' ' + suffix;
+};
+
 // 将参数替换后的SQL作为子查询，在外层追加字段查询条件
 const wrapSqlWithFieldQuery = (paramReplacedSql: string): string => {
   const conditions: string[] = [];
 
+  // 第一步：修复SQL中重复的列别名
+  let fixedSql = fixDuplicateSqlAliases(paramReplacedSql, fieldList.value);
+
   queryFields.value.forEach((field: any) => {
     const value = fieldQueryValues[field.fieldName];
-
-    // 空值不加入查询条件
     if (value === undefined || value === null || value === '') return;
 
-    // 使用 fieldText（列别名）作为外层查询的列名
     const colName = field.fieldText && field.fieldText.trim() !== '' ? field.fieldText : field.fieldName;
-    // Oracle 中引用列名（含中文时需加双引号）
-    const quotedColName = /[\u4e00-\u9fa5]/.test(colName) ? `"${colName}"` : colName;
+    const quotedColName = /[\u4e00-\u9fa5]/.test(colName) || colName.includes('.') ? `"${colName}"` : colName;
 
     if (field.type === 'dateRange') {
       if (Array.isArray(value) && value.length === 2 && value[0] && value[1]) {
@@ -662,7 +1035,6 @@ const wrapSqlWithFieldQuery = (paramReplacedSql: string): string => {
     } else if (field.type === 'select') {
       conditions.push(`b.${quotedColName} = '${value}'`);
     } else if (field.type === 'number') {
-      // 数字类型使用选择的操作符
       if (isNaN(Number(value))) return;
       const operator = fieldQueryOperators[field.fieldName] || '=';
       conditions.push(`b.${quotedColName} ${operator} ${value}`);
@@ -672,13 +1044,11 @@ const wrapSqlWithFieldQuery = (paramReplacedSql: string): string => {
   });
 
   if (conditions.length === 0) {
-    return paramReplacedSql;
+    return fixedSql;
   }
 
   const whereClause = conditions.join(' AND ');
-  // 去除原始SQL末尾的分号（如果有）
-  const cleanSql = paramReplacedSql.replace(/;\s*$/, '').trim();
-  // 将原始SQL作为子查询（Oracle 表别名不使用 AS 关键字）
+  const cleanSql = fixedSql.replace(/;\s*$/, '').trim();
   return `SELECT * FROM (${cleanSql}) b WHERE ${whereClause}`;
 };
 
@@ -699,7 +1069,7 @@ const handleQuery = async () => {
     let sql = replaceSqlParams(currentSql.value);
     console.log('参数替换后SQL:', sql);
 
-    // 第二步：将SQL作为子查询，在外层追加字段查询条件
+    // 第二步：将SQL作为子查询，在外层追加字段查询条件（同时处理重复列别名）
     sql = wrapSqlWithFieldQuery(sql);
     console.log('最终SQL:', sql);
 
@@ -709,6 +1079,18 @@ const handleQuery = async () => {
       allReportData.value = queryRes.data.result;
       reportData.value = [...allReportData.value];
       total.value = reportData.value.length;
+      
+      // 只有第一次加载时，才初始化排序状态
+      if (isFirstLoad.value) {
+        isFirstLoad.value = false;
+        // 找到第一个有排序配置的列
+        const firstSortField = displayFields.value.find((f: any) => f.orderType && (f.orderType === 'asc' || f.orderType === 'desc'));
+        if (firstSortField) {
+          // 设置第一个排序列的状态，让用户点击时直接切换
+          const columnName = firstSortField.fieldText || firstSortField.fieldName;
+          columnSortState[columnName] = firstSortField.orderType === 'asc' ? 'ascending' : 'descending';
+        }
+      }
     } else {
       ElMessage.error(queryRes.data.message || '执行SQL失败');
       reportData.value = [];
@@ -737,8 +1119,8 @@ const handleCurrentChange = (current: number) => {
 
 const handleSortChange = ({ prop, order }: any) => {
   console.log('排序变化:', { prop, order });
-  sortState.prop = prop;
-  sortState.order = order;
+  // 更新对应列的排序状态
+  columnSortState[prop] = order || '';
   // 排序时重置到第一页
   queryParams.page = 1;
 };
@@ -754,6 +1136,7 @@ const resetFieldParams = () => {
       fieldQueryValues[field.fieldName] = '';
     }
   });
+  applyDefaultRanges(queryFields.value, fieldQueryValues, 'field');
 };
 
 const resetParams = () => {
@@ -765,6 +1148,7 @@ const resetParams = () => {
       paramValues[param.name] = '';
     }
   });
+  applyDefaultRanges(queryParamList.value, paramValues, 'param');
 };
 
 const resetAllParams = () => {
@@ -778,6 +1162,81 @@ const getCurrentPageData = () => {
   return reportData.value.slice(start, end);
 };
 
+// 格式化日期为年月日时分秒
+const formatDateTime = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
+  return `${year}${month}${day}${hours}${minutes}${seconds}`;
+};
+
+// 应用样式到工作表
+const applyStyles = (ws: any, headerCount: number) => {
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  
+  // 边框样式（按照项目已有工具的格式）
+  const borderStyle = {
+    top: {
+      style: 'thin',
+      color: {
+        rgb: '000000',
+      },
+    },
+    bottom: {
+      style: 'thin',
+      color: {
+        rgb: '000000',
+      },
+    },
+    left: {
+      style: 'thin',
+      color: {
+        rgb: '000000',
+      },
+    },
+    right: {
+      style: 'thin',
+      color: {
+        rgb: '000000',
+      },
+    },
+  };
+  
+  // 列头样式：加粗、居中、宋体10号字、带边框
+  const headerStyle = {
+    font: { name: '宋体', sz: 10, bold: true },
+    alignment: { horizontal: 'center', vertical: 'center' },
+    border: borderStyle
+  };
+  
+  // 数据单元格样式：宋体10号字、带边框
+  const dataStyle = {
+    font: { name: '宋体', sz: 10 },
+    alignment: { vertical: 'center' },
+    border: borderStyle
+  };
+  
+  // 应用样式到所有单元格
+  for (let row = range.s.r; row <= range.e.r; row++) {
+    for (let col = range.s.c; col <= range.e.c; col++) {
+      const cellAddress = XLSX.utils.encode_cell({ r: row, c: col });
+      if (!ws[cellAddress]) continue;
+      
+      ws[cellAddress].s = row < headerCount ? headerStyle : dataStyle;
+    }
+  }
+  
+  // 设置列宽
+  const colWidths = [];
+  for (let col = range.s.c; col <= range.e.c; col++) {
+    colWidths.push({ wch: 15 });
+  }
+  ws['!cols'] = colWidths;
+};
+
 const exportCurrentPage = () => {
   const data = getCurrentPageData();
   if (data.length === 0) {
@@ -787,11 +1246,30 @@ const exportCurrentPage = () => {
   try {
     const fields = displayFields.value;
     const headers = fields.map((field: any) => field.fieldText || field.fieldName);
-    const rows = data.map((row: any) => fields.map((field: any) => row[field.fieldName] ?? ''));
+    const rows = data.map((row: any) => fields.map((field: any) => getCellValue(row, field)));
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    
+    // 应用样式
+    applyStyles(ws, 1);
+    
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, reportName.value);
-    XLSX.writeFile(wb, `${reportName.value}_${new Date().getTime()}.xlsx`);
+    
+    // 生成文件名
+    const fileName = `${reportName.value}_${formatDateTime(new Date())}.xlsx`;
+    
+    // 使用 Blob 方式触发下载，让浏览器弹出保存对话框
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([wbout], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
     ElMessage.success('导出成功');
   } catch (error: any) {
     console.error('导出失败:', error);
@@ -808,11 +1286,30 @@ const exportAll = async () => {
   try {
     const fields = displayFields.value;
     const headers = fields.map((field: any) => field.fieldText || field.fieldName);
-    const rows = allReportData.value.map((row: any) => fields.map((field: any) => row[field.fieldName] ?? ''));
+    const rows = allReportData.value.map((row: any) => fields.map((field: any) => getCellValue(row, field)));
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    
+    // 应用样式
+    applyStyles(ws, 1);
+    
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, reportName.value);
-    XLSX.writeFile(wb, `${reportName.value}_全部_${new Date().getTime()}.xlsx`);
+    
+    // 生成文件名
+    const fileName = `${reportName.value}_${formatDateTime(new Date())}.xlsx`;
+    
+    // 使用 Blob 方式触发下载，让浏览器弹出保存对话框
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([wbout], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
     ElMessage.success(`导出成功，共 ${allReportData.value.length} 条数据`);
   } catch (error: any) {
     console.error('导出全部失败:', error);

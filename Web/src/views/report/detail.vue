@@ -72,10 +72,23 @@
         <el-form-item>
           <el-tabs v-model="activeTab">
             <el-tab-pane label="字段配置" name="field">
-              <el-table :data="fieldList" style="width: 100%">
-                <el-table-column label="排序" width="80">
+              <el-table :data="fieldList" style="width: 100%" max-height="675">
+                <el-table-column label="排序" width="70">
                   <template #default="scope">
-                    <el-input v-model="scope.row.sort" type="number" style="width: 60px" />
+                    <el-input v-model="scope.row.sort" type="number" style="width: 50px" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="排序列" width="100">
+                  <template #default="scope">
+                    <el-select 
+                      v-model="scope.row.orderType" 
+                      placeholder="请选择"
+                      clearable
+                      style="width: 60px"
+                    >
+                      <el-option label="升序" value="asc" />
+                      <el-option label="降序" value="desc" />
+                    </el-select>
                   </template>
                 </el-table-column>
                 <el-table-column label="字段名" min-width="100">
@@ -88,7 +101,7 @@
                     <el-input v-model="scope.row.fieldText" />
                   </template>
                 </el-table-column>
-                <el-table-column label="类型" min-width="100">
+                <el-table-column label="查询类型" min-width="100">
                   <template #default="scope">
                     <el-select v-model="scope.row.type">
                       <el-option label="输入框" value="input" />
@@ -99,12 +112,52 @@
                     </el-select>
                   </template>
                 </el-table-column>
-                <el-table-column label="选项" min-width="100">
+                <el-table-column label="默认范围" min-width="150">
+                  <template #default="scope">
+                    <!-- 输入框类型：文本输入 -->
+                    <el-input v-if="scope.row.type === 'input'" v-model="scope.row.defaultRange" placeholder="默认值" style="width: 120px" />
+                    <!-- 下拉框类型：数字输入(索引值) -->
+                    <el-input-number v-else-if="scope.row.type === 'select'" v-model="scope.row.defaultRange" :min="0" :step="1" placeholder="索引值(默认0)" style="width: 130px" />
+                    <!-- 数字类型：数字输入 -->
+                    <el-input-number v-else-if="scope.row.type === 'number'" v-model="scope.row.defaultRange" placeholder="默认数字" style="width: 130px" />
+                    <!-- 日期类型：日期选择 -->
+                    <el-date-picker v-else-if="scope.row.type === 'date'" v-model="scope.row.defaultRange" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 120px" />
+                    <!-- 日期范围类型：下拉选择 -->
+                    <el-select v-else-if="scope.row.type === 'dateRange'" v-model="scope.row.defaultRange" clearable placeholder="选择范围" style="width: 130px">
+                      <el-option label="1个月内" value="1个月内" />
+                      <el-option label="3个月内" value="3个月内" />
+                      <el-option label="6个月内" value="6个月内" />
+                      <el-option label="1年内" value="1年内" />
+                    </el-select>
+                    <span v-else style="color: #909399; font-size: 12px">-</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="锁定范围" min-width="80">
+                  <template #default="scope">
+                    <el-checkbox v-model="scope.row.lockRange" :disabled="!scope.row.defaultRange && scope.row.defaultRange !== 0" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="小数位" width="90">
                   <template #default="scope">
                     <el-input 
-                      v-model="scope.row.options" 
+                      v-model.number="scope.row.decimalPlaces" 
+                      type="number" 
+                      :min="0" 
+                      :max="10"
+                      style="width: 70px"
+                      :disabled="scope.row.type !== 'number'"
+                      placeholder="数字类型可配置"
+                    />
+                  </template>
+                </el-table-column>
+                <el-table-column label="选项SQL" width="200">
+                  <template #default="scope">
+                    <el-input 
+                      v-model="scope.row.optionsSql" 
                       :disabled="scope.row.type !== 'select'"
-                      :placeholder="scope.row.type === 'select' ? '格式: value:name;...' : '仅下拉框可配置'"
+                      :placeholder="scope.row.type === 'select' ? 'SELECT value,name FROM table' : '仅下拉框可配置'"
+                      type="textarea"
+                      :rows="2"
                     />
                   </template>
                 </el-table-column>
@@ -119,6 +172,9 @@
                       :style="scope.row.type === 'select' ? 'cursor: pointer' : 'cursor: not-allowed; opacity: 0.5'"
                     >
                       <template #suffix>
+                        <el-icon v-if="scope.row.dictConfig" style="cursor: pointer; margin-right: 5px" @click.stop="clearDictConfig(scope.row)">
+                          <CircleClose />
+                        </el-icon>
                         <el-icon style="cursor: pointer"><el-search /></el-icon>
                       </template>
                     </el-input>
@@ -180,12 +236,34 @@
                     </el-select>
                   </template>
                 </el-table-column>
-                <el-table-column label="选项" min-width="100">
+                <el-table-column label="默认范围" min-width="150">
+                  <template #default="scope">
+                    <el-input v-if="scope.row.controlType === 'input'" v-model="scope.row.defaultRange" placeholder="默认值" style="width: 120px" />
+                    <el-input-number v-else-if="scope.row.controlType === 'select'" v-model="scope.row.defaultRange" :min="0" :step="1" placeholder="索引值(默认0)" style="width: 130px" />
+                    <el-input-number v-else-if="scope.row.controlType === 'number'" v-model="scope.row.defaultRange" placeholder="默认数字" style="width: 130px" />
+                    <el-date-picker v-else-if="scope.row.controlType === 'date'" v-model="scope.row.defaultRange" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 120px" />
+                    <el-select v-else-if="scope.row.controlType === 'dateRange'" v-model="scope.row.defaultRange" clearable placeholder="选择范围" style="width: 130px">
+                      <el-option label="1个月内" value="1个月内" />
+                      <el-option label="3个月内" value="3个月内" />
+                      <el-option label="6个月内" value="6个月内" />
+                      <el-option label="1年内" value="1年内" />
+                    </el-select>
+                    <span v-else style="color: #909399; font-size: 12px">-</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="锁定范围" min-width="80">
+                  <template #default="scope">
+                    <el-checkbox v-model="scope.row.lockRange" :disabled="!scope.row.defaultRange && scope.row.defaultRange !== 0" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="选项SQL" width="200">
                   <template #default="scope">
                     <el-input 
-                      v-model="scope.row.options" 
+                      v-model="scope.row.optionsSql" 
                       :disabled="scope.row.controlType !== 'select'"
-                      :placeholder="scope.row.controlType === 'select' ? '格式: value:name;...' : '仅下拉框可配置'"
+                      :placeholder="scope.row.controlType === 'select' ? 'SELECT value,name FROM table' : '仅下拉框可配置'"
+                      type="textarea"
+                      :rows="2"
                     />
                   </template>
                 </el-table-column>
@@ -200,6 +278,9 @@
                       :style="scope.row.controlType === 'select' ? 'cursor: pointer' : 'cursor: not-allowed; opacity: 0.5'"
                     >
                       <template #suffix>
+                        <el-icon v-if="scope.row.dictConfig" style="cursor: pointer; margin-right: 5px" @click.stop="clearDictConfig(scope.row)">
+                          <CircleClose />
+                        </el-icon>
                         <el-icon style="cursor: pointer"><el-search /></el-icon>
                       </template>
                     </el-input>
@@ -288,9 +369,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue';
+import { ref, reactive, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
-import { Plus, Edit, Delete, Search } from '@element-plus/icons-vue';
+import { Plus, Edit, Delete, Search, CircleClose } from '@element-plus/icons-vue';
 import { getAPI } from '/@/utils/axios-utils';
 import { ReportApi } from '/@/api-services/apis/sys-report-api';
 import { DataSourceApi } from '/@/api-services/apis/sys-data-source-api';
@@ -302,6 +383,9 @@ import { format } from 'sql-formatter';
 
 // 声明 Ace Editor 全局变量
 declare const ace: any;
+
+// 保存style标签引用，用于清理
+let customStyleElement: HTMLStyleElement | null = null;
 
 // 动态加载 Ace Editor 的脚本和样式
 const loadAceEditor = () => {
@@ -319,21 +403,19 @@ const loadAceEditor = () => {
       modeScript.async = true;
       modeScript.onload = () => {
         console.log('SQL mode loaded');
+        
+        // 加载语言工具扩展
+        const langToolsScript = document.createElement('script');
+        langToolsScript.src = 'https://unpkg.com/ace-builds@1.43.6/src-noconflict/ext-language_tools.js';
+        langToolsScript.async = true;
+        langToolsScript.onload = () => {
+          console.log('Language tools loaded');
+          // 初始化编辑器
+          handleEditorMounted();
+        };
+        document.head.appendChild(langToolsScript);
       };
       document.head.appendChild(modeScript);
-      
-
-      
-      // 加载语言工具扩展
-      const langToolsScript = document.createElement('script');
-      langToolsScript.src = 'https://unpkg.com/ace-builds@1.43.6/src-noconflict/ext-language_tools.js';
-      langToolsScript.async = true;
-      langToolsScript.onload = () => {
-        console.log('Language tools loaded');
-        // 初始化编辑器
-        handleEditorMounted();
-      };
-      document.head.appendChild(langToolsScript);
     };
     document.head.appendChild(script);
   } else {
@@ -462,7 +544,8 @@ const editorOptions = reactive({
 // 处理编辑器挂载
 const handleEditorMounted = async () => {
   await nextTick();
-  if (editorRef.value && typeof ace !== 'undefined') {
+  // 检查是否已初始化，避免重复初始化
+  if (editorRef.value && typeof ace !== 'undefined' && !editor) {
     console.log('Initializing Ace Editor...');
     
     // 配置 Ace Editor 的基础路径
@@ -489,128 +572,29 @@ const handleEditorMounted = async () => {
     editor.session.setUseWrapMode(true);
     editor.session.setUseWorker(true);
     
-    // 让 Ace 识别 @xxx 为自定义参数
+    // 只添加CSS样式，不修改Ace Editor的highlightRules
     try {
-      // 获取当前会话和模式
-      const session = editor.getSession();
-      const mode = session.getMode();
-      
-      // 直接修改现有模式的高亮规则
-      if (mode && mode.$highlightRules && mode.$highlightRules.$rules && mode.$highlightRules.$rules.start) {
-        // 添加变量高亮规则
-        mode.$highlightRules.$rules.start.unshift({
-          token: 'variable',
-          regex: /@[\w\u4e00-\u9fa5]+/g, // 匹配 @字母、@中文
-        });
-        
-        // 重新应用高亮
-        session.bgTokenizer.start(0);
-        console.log('SQL variable highlighting enabled');
-      } else {
-        console.error('Failed to enable SQL variable highlighting: Mode structure not found');
+      // 先清理可能存在的旧样式
+      const oldStyle = document.getElementById('sql-editor-custom-style');
+      if (oldStyle) {
+        oldStyle.remove();
       }
-    } catch (error) {
-      console.error('Failed to enable SQL variable highlighting:', error);
-    }
-    
-    // 添加自定义CSS样式，确保变量和关键字高亮显示
-    try {
+      
+      // 只添加CSS样式 - @变量的高亮依赖Ace Editor默认行为
       const style = document.createElement('style');
+      style.id = 'sql-editor-custom-style';
       style.textContent = `
-        /* 确保SQL变量显示为红色 */
-        .ace_variable {
-          color: #ff6b6b !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL变量在不同主题下都显示为红色 */
-        .ace_editor .ace_variable {
-          color: #ff6b6b !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL变量在SQL模式下显示为红色 */
-        .ace_sql .ace_variable {
-          color: #ff6b6b !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL变量在不同主题下都显示为红色 */
-        .ace_github .ace_variable,
-        .ace_tomorrow_night .ace_variable,
-        .ace_vs .ace_variable,
-        .ace_vs_dark .ace_variable {
-          color: #ff6b6b !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL变量在编辑器中显示为红色 */
-        #sql-editor .ace_variable {
-          color: #ff6b6b !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL变量显示为红色 - 通用选择器 */
-        .ace_editor span.ace_variable {
-          color: #ff6b6b !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL变量显示为红色 - 更强的选择器 */
-        div.ace_editor div.ace_content div.ace_layer div.ace_line span.ace_variable {
-          color: #ff6b6b !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL关键字显示为蓝色 */
-        .ace_keyword {
-          color: #0000ff !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL关键字在不同主题下都显示为蓝色 */
-        .ace_editor .ace_keyword {
-          color: #0000ff !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL关键字在SQL模式下显示为蓝色 */
-        .ace_sql .ace_keyword {
-          color: #0000ff !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL关键字在不同主题下都显示为蓝色 */
-        .ace_github .ace_keyword,
-        .ace_tomorrow_night .ace_keyword,
-        .ace_vs .ace_keyword,
-        .ace_vs_dark .ace_keyword {
-          color: #0000ff !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL关键字在编辑器中显示为蓝色 */
-        #sql-editor .ace_keyword {
-          color: #0000ff !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL关键字显示为蓝色 - 通用选择器 */
-        .ace_editor span.ace_keyword {
-          color: #0000ff !important;
-          font-weight: bold !important;
-        }
-        
-        /* 确保SQL关键字显示为蓝色 - 更强的选择器 */
-        div.ace_editor div.ace_content div.ace_layer div.ace_line span.ace_keyword {
-          color: #0000ff !important;
-          font-weight: bold !important;
+        /* 给可能匹配@变量的token添加红色样式 */
+        #sql-editor .ace_variable,
+        #sql-editor .ace_identifier {
+          /* 这里我们不强制设置颜色，让Ace Editor自己决定 */
         }
       `;
       document.head.appendChild(style);
-      console.log('Custom CSS for SQL variables and keywords added');
-    } catch (cssError) {
-      console.error('Failed to add custom CSS:', cssError);
+      customStyleElement = style;
+      console.log('Custom CSS added (minimal)');
+    } catch (error) {
+      console.error('Failed to add custom CSS:', error);
     }
     
     // 直接为编辑器添加CSS类，确保变量高亮显示
@@ -791,6 +775,11 @@ const loadReportDetail = async () => {
         // 解析字段配置
         if (report.fieldConfig) {
           fieldList.value = JSON.parse(report.fieldConfig);
+          // 为旧数据添加默认的 decimalPlaces 字段
+          fieldList.value = fieldList.value.map((field: any) => ({
+            decimalPlaces: '',
+            ...field
+          }));
         }
         // 解析参数配置
         if (report.paramConfig) {
@@ -1007,6 +996,13 @@ const getDictTypeName = (dictTypeId: number | string | undefined | null) => {
   return '';
 };
 
+// 清除字典配置
+const clearDictConfig = (row: any) => {
+  row.dictConfig = null;
+  row.dictConfigText = '';
+  ElMessage.success('字典配置已清除');
+};
+
 // SQL智能提示
 const querySqlSuggestions = (query: string, callback: any) => {
   let suggestions = [];
@@ -1141,9 +1137,32 @@ const generateFields = () => {
     const fieldsStr = selectMatch[1];
     console.log('fieldsStr:', fieldsStr);
     try {
+      // 如果已有字段，先清空再生成
+      if (fieldList.value.length > 0) {
+        fieldList.value = [];
+      }
       // 改进字段解析逻辑，处理复杂SQL语句
       const fields = parseSqlFields(fieldsStr);
       console.log('fields:', fields);
+      
+      // 检查是否有重复的fieldText
+      const duplicateCheck: Record<string, number> = {};
+      const duplicates: string[] = [];
+      fields.forEach((f: any) => {
+        const key = f.fieldText || f.fieldName;
+        duplicateCheck[key] = (duplicateCheck[key] || 0) + 1;
+      });
+      Object.entries(duplicateCheck).forEach(([key, count]) => {
+        if (count > 1) duplicates.push(`${key}(${count}次)`);
+      });
+      
+      if (duplicates.length > 0) {
+        ElMessage.warning({
+          message: `检测到重复列别名：${duplicates.join(', ')}，请在SQL中修改为不同别名以避免后端报错`,
+          duration: 5000
+        });
+      }
+      
       fieldList.value = fields;
       console.log('fieldList.value:', fieldList.value);
       ElMessage.success('字段生成成功');
@@ -1205,7 +1224,7 @@ const parseSqlFields = (fieldsStr: string) => {
   }
   
   // 处理每个字段，提取字段名和别名
-  return fields.map((field, index) => {
+  const parsedFields = fields.map((field, index) => {
     console.log('Processing field:', field);
     // 处理两种别名格式：AS关键字和空格分隔
     let fieldName = field;
@@ -1240,20 +1259,55 @@ const parseSqlFields = (fieldsStr: string) => {
         fieldText = field.substring(spaceIndex + 1).trim();
       }
     }
+    // 如果 fieldName 包含点号（如 Dbit.Abcclass），截取最后一部分作为 fieldText
+    if (!fieldText || fieldText === fieldName) {
+      const dotIndex = fieldName.lastIndexOf('.');
+      if (dotIndex > 0) {
+        fieldText = fieldName.substring(dotIndex + 1).trim();
+      }
+    }
     console.log('fieldName:', fieldName, 'fieldText:', fieldText);
     return {
       sort: index + 1,
+      orderType: '',
+      decimalPlaces: '',
+      defaultRange: '',
+      lockRange: false,
       fieldName,
       fieldText,
       type: 'input',
       options: '',
+      optionsSql: '',
       dictConfig: '',
       width: 'auto',
       show: true,
       query: false,
-      total: false
+      total: false,
+      _originalIndex: index
     };
   });
+
+  // 检测并处理重复的fieldText（别名），避免后端ExpandoObject键冲突
+  const textCount: Record<string, number> = {};
+  parsedFields.forEach((f: any) => {
+    const key = f.fieldText || f.fieldName;
+    textCount[key] = (textCount[key] || 0) + 1;
+  });
+
+  // 对重复的fieldText添加序号后缀：第2个加_1，第3个加_2，依次累加
+  const usedNames: Record<string, number> = {};
+  parsedFields.forEach((f: any) => {
+    const key = f.fieldText || f.fieldName;
+    if (textCount[key] > 1) {
+      usedNames[key] = (usedNames[key] || 0) + 1;
+      if (usedNames[key] > 1) {
+        f.fieldText = `${key}_${usedNames[key] - 1}`;
+      }
+    }
+  });
+
+  // 移除临时字段
+  return parsedFields.map(({ _originalIndex, ...rest }: any) => rest);
 };
 
 // 生成参数
@@ -1284,7 +1338,10 @@ const generateParams = () => {
           name: param,
           displayName: paramName,
           controlType: 'input',
+          defaultRange: '',
+          lockRange: false,
           options: '',
+          optionsSql: '',
           dictConfig: '',
           endParam: '',
           isQueryCondition: true,
@@ -1330,7 +1387,10 @@ const addParam = () => {
     name: '',
     displayName: '',
     controlType: 'input',
+    defaultRange: '',
+    lockRange: false,
     options: '',
+    optionsSql: '',
     dictConfig: '',
     endParam: '',
     isQueryCondition: true,
@@ -1383,6 +1443,31 @@ onMounted(() => {
   loadDataSourceList();
   loadDictTypeList();
   loadAceEditor();
+});
+
+// 组件卸载时清理
+onBeforeUnmount(() => {
+  // 销毁编辑器实例
+  if (editor) {
+    try {
+      editor.destroy();
+      console.log('Ace Editor destroyed');
+    } catch (e) {
+      console.error('Failed to destroy Ace Editor:', e);
+    }
+    editor = null;
+  }
+  
+  // 清理style标签
+  if (customStyleElement) {
+    try {
+      customStyleElement.remove();
+      console.log('Custom style removed');
+    } catch (e) {
+      console.error('Failed to remove custom style:', e);
+    }
+    customStyleElement = null;
+  }
 });
 </script>
 

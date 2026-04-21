@@ -29,20 +29,22 @@
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="创建时间" min-width="150" show-overflow-tooltip />
-      <el-table-column label="操作" min-width="120" fixed="right">
+      <el-table-column label="操作" min-width="180" fixed="right">
         <template #default="scope">
-          <el-button size="small" @click="handleView(scope.row)" type="info" title="查看">
-            <el-icon><View /></el-icon>
-          </el-button>
-          <el-button size="small" @click="handleEdit(scope.row)" type="primary" title="编辑">
-            <el-icon><Edit /></el-icon>
-          </el-button>
-          <el-button size="small" @click="handleDelete(scope.row)" type="danger" title="删除">
-            <el-icon><Delete /></el-icon>
-          </el-button>
-          <el-button size="small" @click="handleMenu(scope.row)" type="warning" title="生成菜单">
-            <el-icon><Menu /></el-icon>
-          </el-button>
+          <div style="display: flex; gap: 4px; flex-wrap: nowrap;">
+            <el-button size="small" circle @click="handleView(scope.row)" type="info" title="查看">
+              <el-icon><View /></el-icon>
+            </el-button>
+            <el-button size="small" circle @click="handleEdit(scope.row)" type="primary" title="编辑">
+              <el-icon><Edit /></el-icon>
+            </el-button>
+            <el-button size="small" circle @click="handleDelete(scope.row)" type="danger" title="删除">
+              <el-icon><Delete /></el-icon>
+            </el-button>
+            <el-button size="small" circle @click="handleMenu(scope.row)" type="warning" title="生成菜单">
+              <el-icon><Menu /></el-icon>
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
