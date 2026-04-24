@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="report-preview-container">
     <el-card class="box-card">
       <template #header>
@@ -22,18 +22,10 @@
             <el-col :span="6" v-for="(param, index) in queryParamList" :key="'param-' + index">
               <el-form-item :label="param.displayName || param.name">
                 <el-input v-model="paramValues[param.name]" v-if="param.controlType === 'input'" placeholder="请输入" :disabled="param.lockRange" />
-                <el-select v-model="paramValues[param.name]" v-else-if="param.controlType === 'select'" placeholder="请选择" style="width: 100%" clearable filterable :disabled="param.lockRange">
+                <el-select v-model="paramValues[param.name]" v-else-if="param.controlType === 'select' && !param.optionsSql" placeholder="请选择" style="width: 100%" clearable filterable :disabled="param.lockRange">
                   <template v-if="param.dictConfig">
                     <el-option
                       v-for="option in getDictOptions(param.dictConfig)"
-                      :key="option.value"
-                      :label="option.label"
-                      :value="option.value"
-                    />
-                  </template>
-                  <template v-else-if="param.optionsSql">
-                    <el-option
-                      v-for="option in getSqlOptions(param.optionsSql)"
                       :key="option.value"
                       :label="option.label"
                       :value="option.value"
@@ -48,6 +40,65 @@
                     />
                   </template>
                 </el-select>
+                <!-- 参数配置有optionsSql时使用popover搜索面板 -->
+                <template v-else-if="param.controlType === 'select' && param.optionsSql">
+                  <div class="global-search-wrapper" style="position: relative; width: 100%;" :ref="(el) => { searchTriggerRefs[param.name] = el; }">
+                    <div class="global-search-trigger-input" :class="{ 'is-disabled': param.lockRange }" @click="() => showParamGlobalPopover(param)">
+                      <span class="global-search-trigger-text" :class="{ 'has-value': paramValues[param.name] }">
+                        {{ getParamSelectLabel(param.name, param.optionsSql) || '点击搜索' }}
+                      </span>
+                      <span class="global-search-trigger-icons">
+                        <el-icon v-if="paramValues[param.name]" style="cursor: pointer; margin-right: 4px;" @click.stop="() => { paramValues[param.name] = ''; closeParamGlobalPopover(param); }"><CircleClose /></el-icon>
+                        <el-icon><Search /></el-icon>
+                      </span>
+                    </div>
+                  </div>
+                  <teleport to="body">
+                    <div
+                      v-show="paramGlobalPopoverVisible[param.name]"
+                      :class="'param-global-search-popover-panel panel-' + param.name.replace(/[.\s@]/g, '_')"
+                      :style="getParamPopoverStyle(param.name)"
+                      @mousedown.stop
+                    >
+                      <div class="global-search-popover-header">
+                        <el-form :inline="true" style="margin-bottom: 0;">
+                          <el-form-item>
+                            <input
+                              v-model="paramGlobalSearchKeywordMap[param.name]"
+                              class="el-input__inner"
+                              placeholder=""
+                              style="width: 200px; height: 32px; line-height: 32px; padding: 0 10px; border: 1px solid #dcdfe6; border-radius: 4px; outline: none;"
+                              @keyup.enter="() => executeParamGlobalSearch(param)"
+                              tabindex="0"
+                            />
+                          </el-form-item>
+                          <el-form-item>
+                            <el-button type="primary" size="small" @click="() => executeParamGlobalSearch(param)">搜索</el-button>
+                            <el-button type="text" size="small" @click="() => closeParamGlobalPopover(param)">清除</el-button>
+                          </el-form-item>
+                        </el-form>
+                      </div>
+                      <el-table
+                        :data="paramGlobalSearchResultsMap[param.name] || []"
+                        border
+                        stripe
+                        style="width: 100%; cursor: pointer;"
+                        max-height="350"
+                        highlight-current-row
+                        @row-click="(row) => handleParamGlobalRowSelect(row, param)"
+                      >
+                        <el-table-column
+                          v-for="col in (paramGlobalSearchColumnsMap[param.name] || [])"
+                          :key="col"
+                          :prop="col"
+                          :label="col"
+                          show-overflow-tooltip
+                        />
+                      </el-table>
+                      <div v-if="!(paramGlobalSearchResultsMap[param.name] || []).length && !paramGlobalSearchLoadingMap[param.name]" style="text-align: center; padding: 20px; color: #999;">请输入关键词后点击搜索</div>
+                    </div>
+                  </teleport>
+                </template>
                 <el-date-picker
                   v-else-if="param.controlType === 'date'"
                   v-model="paramValues[param.name]"
@@ -78,32 +129,68 @@
             <el-col :span="6" v-for="(field, index) in queryFields" :key="'field-' + index">
               <el-form-item :label="field.fieldText || field.fieldName">
                 <el-input v-model="fieldQueryValues[field.fieldName]" v-if="field.type === 'input'" placeholder="请输入" :disabled="field.lockRange" />
-                <el-select v-model="fieldQueryValues[field.fieldName]" v-else-if="field.type === 'select'" placeholder="请选择" style="width: 100%" clearable filterable :disabled="field.lockRange">
-                  <template v-if="field.dictConfig">
-                    <el-option
-                      v-for="option in getDictOptions(field.dictConfig)"
-                      :key="option.value"
-                      :label="option.label"
-                      :value="option.value"
-                    />
-                  </template>
-                  <template v-else-if="field.optionsSql">
-                    <el-option
-                      v-for="option in getSqlOptions(field.optionsSql)"
-                      :key="option.value"
-                      :label="option.label"
-                      :value="option.value"
-                    />
-                  </template>
-                  <template v-else>
-                    <el-option
-                      v-for="option in parseFieldOptions(field.options)"
-                      :key="option.value"
-                      :label="option.label"
-                      :value="option.value"
-                    />
-                  </template>
-                </el-select>
+                <template v-else-if="field.type === 'select'">
+                  <el-select v-if="field.dictConfig" :key="'dict-' + field.fieldName" v-model="fieldQueryValues[field.fieldName]" placeholder="请选择" style="width: 100%" clearable filterable :disabled="field.lockRange">
+                    <el-option v-for="option in getDictOptions(field.dictConfig)" :key="option.value" :label="option.label" :value="option.value" />
+                  </el-select>
+                  <div class="global-search-wrapper" style="position: relative; width: 100%;" :ref="(el) => { searchTriggerRefs[field.fieldName] = el; }">
+                    <div class="global-search-trigger-input" :class="{ 'is-disabled': field.lockRange }" @click="() => showGlobalPopover(field)">
+                      <span class="global-search-trigger-text" :class="{ 'has-value': fieldQueryValues[field.fieldName] }">
+                        {{ fieldQueryValues[field.fieldName] || '点击搜索' }}
+                      </span>
+                      <span class="global-search-trigger-icons">
+                        <el-icon v-if="fieldQueryValues[field.fieldName]" style="cursor: pointer; margin-right: 4px;" @click.stop="() => { fieldQueryValues[field.fieldName] = ''; closeGlobalPopover(field); }"><CircleClose /></el-icon>
+                        <el-icon><Search /></el-icon>
+                      </span>
+                    </div>
+                  </div>
+                  <teleport to="body">
+                    <div
+                      v-show="globalPopoverVisible[field.fieldName]"
+                      :class="'global-search-popover-panel panel-' + field.fieldName"
+                      :style="getPopoverStyle(field)"
+                      @mousedown.stop
+                    >
+                      <div class="global-search-popover-header">
+                        <el-form :inline="true" style="margin-bottom: 0;">
+                          <el-form-item>
+                            <input
+                              ref="popoverInputRef"
+                              v-model="globalSearchKeywordMap[field.fieldName]"
+                              class="el-input__inner"
+                              placeholder=""
+                              style="width: 200px; height: 32px; line-height: 32px; padding: 0 10px; border: 1px solid #dcdfe6; border-radius: 4px; outline: none;"
+                              @keyup.enter="() => executeGlobalSearchByField(field)"
+                              tabindex="0"
+                            />
+                          </el-form-item>
+                          <el-form-item>
+                            <el-button type="primary" size="small" @click="() => executeGlobalSearchByField(field)">搜索</el-button>
+                            <el-button type="text" size="small" @click="() => closeGlobalPopover(field)">清除</el-button>
+                          </el-form-item>
+                        </el-form>
+                      </div>
+                      <el-table
+                        :data="globalSearchResultsMap[field.fieldName] || []"
+                        border
+                        stripe
+                        style="width: 100%"
+                        max-height="350"
+                        highlight-current-row
+                        @row-click="(row) => handleGlobalRowSelect(row, field)"
+                      >
+                        <el-table-column
+                          v-for="col in (globalSearchColumnsMap[field.fieldName] || [])"
+                          :key="col"
+                          :prop="col"
+                          :label="col"
+                          show-overflow-tooltip
+                        />
+                      </el-table>
+                      <div v-if="!(globalSearchResultsMap[field.fieldName] || []).length && !globalSearchLoadingMap[field.fieldName]" style="text-align: center; padding: 20px; color: #999;">请输入关键词后点击搜索</div>
+                    </div>
+                  </teleport>
+                </template>
                 <el-date-picker
                   v-else-if="field.type === 'date'"
                   v-model="fieldQueryValues[field.fieldName]"
@@ -125,6 +212,7 @@
                   unlink-panels
                   :shortcuts="dateShortcuts"
                   :disabled="field.lockRange"
+                  :clearable="!field.defaultRange"
                   @change="(val) => onDateRangeChange(val, field, 'field')"
                 />
                 <div v-else-if="field.type === 'number'" style="display: flex; gap: 8px; width: 100%">
@@ -203,21 +291,41 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, nextTick } from 'vue';
+import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getAPI } from '/@/utils/axios-utils';
 import { ReportApi } from '/@/api-services/apis/sys-report-api';
 import { DataSourceApi } from '/@/api-services/apis/sys-data-source-api';
 import { SysDictDataApi } from '/@/api-services/apis/sys-dict-data-api';
 import { useRouter, useRoute } from 'vue-router';
+import { useTagsViewRoutes } from '/@/stores/tagsViewRoutes';
 import * as XLSX from 'xlsx-js-style';
 import { service } from '/@/utils/request';
 import { dayjs } from 'element-plus';
 
 const router = useRouter();
 const route = useRoute();
+const tagsViewStore = useTagsViewRoutes();
 
-const reportId = ref(Number(route.query.id));
+// 获取报表ID：支持路径参数(/report/preview/123)和查询参数(/report/preview?id=123)两种格式
+const getReportId = () => {
+  // 先尝试从路径参数获取
+  if (route.params.id) {
+    return Number(route.params.id);
+  }
+  // 再尝试从查询参数获取
+  if (route.query.id) {
+    return Number(route.query.id);
+  }
+  // 最后尝试从路径中直接提取数字（如 /report/preview/797050150727749）
+  const pathMatch = route.path.match(/\/report\/preview\/(\d+)/);
+  if (pathMatch) {
+    return Number(pathMatch[1]);
+  }
+  return 0;
+};
+
+const reportId = ref(getReportId());
 const reportName = ref('报表预览');
 const loading = ref(false);
 const exportLoading = ref(false);
@@ -270,6 +378,374 @@ const fieldQueryOperators = reactive<Record<string, string>>({});
 const dictOptionCache = reactive<Record<number, any[]>>({});
 const sqlOptionCache = reactive<Record<string, any[]>>({});
 
+// 参数全局搜索popover状态（按参数独立管理）
+const paramGlobalSearchKeywordMap = reactive<Record<string, string>>({});
+const paramGlobalSearchResultsMap = reactive<Record<string, any[]>>({});
+const paramGlobalSearchColumnsMap = reactive<Record<string, string[]>>({});
+const paramGlobalSearchLoadingMap = reactive<Record<string, boolean>>({});
+const paramGlobalPopoverVisible = reactive<Record<string, boolean>>({});
+
+// 获取参数选中值的显示文本（改为直接返回第一列的值）
+const getParamSelectLabel = (paramName: string, optionsSql: string): string => {
+  const value = paramValues[paramName];
+  if (!value || !optionsSql) return '';
+  // 直接返回选中的值（第一列的值）
+  return String(value);
+};
+
+// 计算参数popover位置
+const getParamPopoverStyle = (paramName: string): string => {
+  const triggerEl = searchTriggerRefs[paramName];
+  const popoverWidth = 600;
+  if (!triggerEl) {
+    return 'position: fixed; top: -9999px; left: -9999px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);';
+  }
+  const rect = triggerEl.getBoundingClientRect();
+  const viewportWidth = window.innerWidth;
+  const rightEdge = rect.left + popoverWidth;
+  let left = rect.left;
+  if (rightEdge > viewportWidth - 10) {
+    left = Math.max(10, viewportWidth - popoverWidth - 10);
+  }
+  return `position: fixed; top: ${rect.bottom + 4}px; left: ${left}px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
+};
+
+// 显示参数全局搜索popover
+const showParamGlobalPopover = (param: any) => {
+  paramGlobalPopoverVisible[param.name] = true;
+  paramGlobalSearchKeywordMap[param.name] = paramGlobalSearchKeywordMap[param.name] || '';
+  setTimeout(() => {
+    const el = document.querySelector('.panel-' + param.name.replace(/[.\s@]/g, '_') + ' input');
+    if (el && el instanceof HTMLInputElement) {
+      el.focus();
+    }
+  }, 150);
+};
+
+// 关闭参数全局搜索popover
+const closeParamGlobalPopover = (param: any) => {
+  paramGlobalPopoverVisible[param.name] = false;
+  paramValues[param.name] = '';
+  paramGlobalSearchKeywordMap[param.name] = '';
+};
+
+// 执行参数全局搜索
+const executeParamGlobalSearch = async (param: any) => {
+  const keyword = (paramGlobalSearchKeywordMap[param.name] || '').trim();
+  if (!keyword) {
+    ElMessage.warning('请输入搜索关键词');
+    return;
+  }
+
+  if (!dataSourceId.value || !param.optionsSql) return;
+
+  paramGlobalSearchLoadingMap[param.name] = true;
+  try {
+    const optionsSql = param.optionsSql.trim();
+    const selectMatch = optionsSql.match(/SELECT\s+([\s\S]*?)\s+FROM/i);
+    if (!selectMatch) {
+      ElMessage.error('无法解析选项SQL语句');
+      return;
+    }
+
+    const fields = extractSqlFields(selectMatch[1]);
+    const whereFields = fields.whereFields;
+    const displayFields = fields.displayFields;
+
+    let baseSql = optionsSql.replace(/ORDER\s+BY[\s\S]*$/i, '').replace(/;$/, '').trim();
+    const likeConditions = whereFields.map((fn: string) => `${fn} LIKE '%${keyword}%'`).join(' OR ');
+    
+    let searchSql = '';
+    if (baseSql.toUpperCase().includes('WHERE')) {
+      searchSql = baseSql.replace(/WHERE/i, `WHERE (${likeConditions}) AND`);
+    } else {
+      const fromMatch = baseSql.match(/FROM\s+/i);
+      if (fromMatch) {
+        const fromIndex = baseSql.toUpperCase().indexOf('FROM');
+        searchSql = baseSql.substring(0, fromIndex + 4) + ` WHERE ${likeConditions}` + baseSql.substring(fromIndex + 4);
+      } else {
+        searchSql = baseSql + ` WHERE ${likeConditions}`;
+      }
+    }
+
+    const queryRes = await service.post('/api/sysDataSource/executeSql', { sql: searchSql, dataSourceId: dataSourceId.value });
+    
+    if (queryRes.data.code === 200 && queryRes.data.result) {
+      const result = queryRes.data.result || [];
+      paramGlobalSearchResultsMap[param.name] = result;
+      // 使用结果的实际key作为列名，确保与row数据的key一致
+      if (result.length > 0) {
+        paramGlobalSearchColumnsMap[param.name] = Object.keys(result[0]);
+      } else {
+        paramGlobalSearchColumnsMap[param.name] = displayFields.length > 0 ? displayFields : [];
+      }
+    } else {
+      ElMessage.error('查询失败');
+    }
+  } catch (e) {
+    console.error('参数全局搜索失败:', e);
+    ElMessage.error('查询失败');
+  } finally {
+    paramGlobalSearchLoadingMap[param.name] = false;
+  }
+};
+
+// 处理参数全局搜索结果行选择
+const handleParamGlobalRowSelect = (row: any, param: any) => {
+  if (!row || !param) return;
+  
+  console.log('handleParamGlobalRowSelect called for param:', param.name, 'row:', row);
+  
+  const columns = paramGlobalSearchColumnsMap[param.name] || [];
+  console.log('columns for param:', param.name, columns);
+  console.log('row keys:', Object.keys(row));
+  
+  // 取第一列的值
+  const firstField = columns[0];
+  console.log('firstField:', firstField, 'value:', row[firstField]);
+  
+  if (firstField && row[firstField] !== undefined && row[firstField] !== null) {
+    paramValues[param.name] = String(row[firstField]);
+    console.log('Set paramValues[' + param.name + '] =', paramValues[param.name]);
+  }
+  
+  paramGlobalPopoverVisible[param.name] = false;
+  paramGlobalSearchKeywordMap[param.name] = '';
+};
+
+// 全局搜索popover状态（按字段独立管理）
+const globalSearchKeywordMap = reactive<Record<string, string>>({});
+const globalSearchResultsMap = reactive<Record<string, any[]>>({});
+const globalSearchColumnsMap = reactive<Record<string, string[]>>({});
+const globalSearchLoadingMap = reactive<Record<string, boolean>>({});
+const globalPopoverVisible = reactive<Record<string, boolean>>({});
+const searchTriggerRefs = reactive<Record<string, any>>({});
+
+// 计算popover位置（teleport到body后需要计算fixed位置，处理屏幕边缘溢出）
+const getPopoverStyle = (field: any) => {
+  const triggerEl = searchTriggerRefs[field.fieldName];
+  const popoverWidth = 600;
+  if (!triggerEl) {
+    return 'position: fixed; top: -9999px; left: -9999px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);';
+  }
+  const rect = triggerEl.getBoundingClientRect();
+  const viewportWidth = window.innerWidth;
+  // 计算面板右侧位置
+  const rightEdge = rect.left + popoverWidth;
+  // 如果右侧超出屏幕，则向左偏移
+  let left = rect.left;
+  if (rightEdge > viewportWidth - 10) {
+    left = Math.max(10, viewportWidth - popoverWidth - 10);
+  }
+  return `position: fixed; top: ${rect.bottom + 4}px; left: ${left}px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
+};
+
+// 显示全局搜索popover
+const showGlobalPopover = (field: any) => {
+  globalPopoverVisible[field.fieldName] = true;
+  globalSearchKeywordMap[field.fieldName] = globalSearchKeywordMap[field.fieldName] || '';
+  // 聚焦内部输入框（使用原生input）
+  setTimeout(() => {
+    const el = document.querySelector('.panel-' + field.fieldName.replace(/[.\s]/g, '\\.') + ' input');
+    if (el && el instanceof HTMLInputElement) {
+      el.focus();
+    }
+  }, 150);
+};
+
+// 关闭全局搜索popover
+const closeGlobalPopover = (field: any) => {
+  globalPopoverVisible[field.fieldName] = false;
+  fieldQueryValues[field.fieldName] = '';
+  globalSearchKeywordMap[field.fieldName] = '';
+};
+
+// 解析SQL SELECT子句，返回{ whereField: 原始字段引用(用于WHERE条件), displayField: 显示字段名(用于表格列) }
+const extractSqlFields = (fieldsStr: string): { whereFields: string[], displayFields: string[] } => {
+  const whereFields: string[] = [];
+  const displayFields: string[] = [];
+  const sqlKeywords = ['select', 'from', 'where', 'group', 'order', 'having', 'join', 'on', 'inner', 'left', 'right', 'outer', 'cross', 'union', 'and', 'or', 'not', 'null', 'is', 'in', 'like', 'between', 'case', 'when', 'then', 'else', 'end', 'as', 'desc', 'asc'];
+  
+  // 按逗号分割，但要注意不在括号内分割
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (let i = 0; i < fieldsStr.length; i++) {
+    const ch = fieldsStr[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === ',' && depth === 0) {
+      parts.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+
+  parts.forEach((trimmed: string) => {
+    // 将多行空格统一为单空格，方便正则匹配
+    const normalized = trimmed.replace(/\s+/g, ' ').trim();
+    
+    // 1. 匹配显式别名: Table.Field AS alias
+    const asMatch = normalized.match(/^([\w]+\s*\.\s*[\w]+)\s+as\s+(.+)$/i);
+    if (asMatch) {
+      whereFields.push(asMatch[1].replace(/\s+/g, ''));  // 使用原始字段引用 WHERE
+      displayFields.push(asMatch[2].trim());              // 使用别名显示
+      return;
+    }
+    
+    // 2. 匹配隐式别名（带表前缀）: Table.Field Alias（支持中文别名）
+    const implicitAliasWithTable = normalized.match(/^([\w]+\s*\.\s*[\w]+)\s+(.+)$/);
+    if (implicitAliasWithTable) {
+      const potentialAlias = implicitAliasWithTable[2].trim();
+      // 检查别名不是SQL关键字
+      if (!sqlKeywords.includes(potentialAlias.toLowerCase())) {
+        whereFields.push(implicitAliasWithTable[1].replace(/\s+/g, ''));  // 使用原始字段引用 WHERE
+        displayFields.push(potentialAlias);                                // 使用别名显示
+        return;
+      }
+    }
+    
+    // 3. 无别名：直接使用字段名
+    const lastPart = trimmed.split('.').pop() || '';
+    const cleanName = lastPart.replace(/\s+.*$/, '');
+    if (cleanName) {
+      whereFields.push(cleanName);
+      displayFields.push(cleanName);
+    }
+  });
+  return { whereFields, displayFields };
+};
+
+// 执行指定字段的全局搜索
+const executeGlobalSearchByField = async (field: any) => {
+  const keyword = (globalSearchKeywordMap[field.fieldName] || '').trim();
+  if (!keyword) {
+    ElMessage.warning('请输入搜索关键词');
+    return;
+  }
+
+  if (!dataSourceId.value) return;
+
+  globalSearchLoadingMap[field.fieldName] = true;
+  try {
+    let searchSql: string;
+    let whereFields: string[] = [];
+    let displayFields: string[] = [];
+
+    // 优先使用字段配置的选项SQL
+    if (field.optionsSql && field.optionsSql.trim()) {
+      const optionsSql = field.optionsSql.trim();
+      
+      // 解析选项SQL提取字段名
+      const selectMatch = optionsSql.match(/SELECT\s+([\s\S]*?)\s+FROM/i);
+      if (!selectMatch) {
+        ElMessage.error('无法解析选项SQL语句');
+        return;
+      }
+
+      const fields = extractSqlFields(selectMatch[1]);
+      whereFields = fields.whereFields;
+      displayFields = fields.displayFields;
+
+      // 基于选项SQL添加LIKE条件
+      let baseSql = optionsSql.replace(/ORDER\s+BY[\s\S]*$/i, '').replace(/;$/, '').trim();
+      const likeConditions = whereFields.map((fn: string) => `${fn} LIKE '%${keyword}%'`).join(' OR ');
+      
+      if (/\bWHERE\b/i.test(baseSql)) {
+        searchSql = baseSql.replace(/\bWHERE\b/i, `WHERE (${likeConditions}) AND`);
+      } else {
+        const fromMatch = baseSql.match(/(.*?\bFROM\b\s+\S+)(.*)/i);
+        if (fromMatch) {
+          searchSql = fromMatch[1] + ' WHERE ' + likeConditions + (fromMatch[2] || '');
+        } else {
+          searchSql = baseSql + ' WHERE ' + likeConditions;
+        }
+      }
+    } else {
+      // 没有选项SQL时，使用报表SQL
+      if (!currentSql.value) {
+        ElMessage.error('没有可用的SQL语句');
+        return;
+      }
+
+      const selectMatch = currentSql.value.match(/SELECT\s+([\s\S]*?)\s+FROM/i);
+      if (!selectMatch) {
+        ElMessage.error('无法解析报表SQL语句');
+        return;
+      }
+
+      const fields = extractSqlFields(selectMatch[1]);
+      whereFields = fields.whereFields;
+      displayFields = fields.displayFields;
+
+      let baseSql = currentSql.value.replace(/ORDER\s+BY[\s\S]*$/i, '').replace(/;$/, '').trim();
+      const likeConditions = whereFields.map((fn: string) => `${fn} LIKE '%${keyword}%'`).join(' OR ');
+      
+      if (/\bWHERE\b/i.test(baseSql)) {
+        searchSql = baseSql.replace(/\bWHERE\b/i, `WHERE (${likeConditions}) AND`);
+      } else {
+        const fromMatch = baseSql.match(/(.*?\bFROM\b\s+\S+)(.*)/i);
+        if (fromMatch) {
+          searchSql = fromMatch[1] + ' WHERE ' + likeConditions + (fromMatch[2] || '');
+        } else {
+          searchSql = baseSql + ' WHERE ' + likeConditions;
+        }
+      }
+    }
+
+    if (whereFields.length === 0) {
+      ElMessage.error('无法提取字段名');
+      return;
+    }
+
+    // Oracle返回的字段：有别名用别名，无别名转小写
+    const displayFieldNames = displayFields.map((fn: string) => fn.toLowerCase());
+    
+    // 缓存显示字段名用于表格列显示
+    globalSearchColumnsMap[field.fieldName] = displayFieldNames;
+
+    // 直接在原SQL末尾添加ROWNUM限制，不嵌套SELECT
+    searchSql = searchSql + (searchSql.trim().endsWith(';') ? '' : ' ') + 'AND ROWNUM <= 100';
+    // 清理末尾多余的空格和分号
+    searchSql = searchSql.replace(/\s+AND ROWNUM/, ' AND ROWNUM').replace(/;;$/, ';');
+
+    const queryRes = await service.post('/api/sysDataSource/executeSql', {
+      sql: searchSql,
+      dataSourceId: dataSourceId.value
+    });
+
+    if (queryRes.data.code === 200 && queryRes.data.result) {
+      const result = queryRes.data.result || [];
+      globalSearchResultsMap[field.fieldName] = result;
+      
+      if (result.length === 0) {
+        ElMessage.info('未找到匹配的数据');
+      } else {
+        ElMessage.success(`找到 ${result.length} 条数据`);
+      }
+    }
+  } catch (e) {
+    console.error('全局搜索失败:', e);
+    ElMessage.error('搜索失败：' + (e as Error).message);
+  } finally {
+    globalSearchLoadingMap[field.fieldName] = false;
+  }
+};
+
+// 点击表格行，填充第一个字段值到输入框并关闭popover
+const handleGlobalRowSelect = (row: any, field: any) => {
+  if (!row || !field) return;
+  
+  const firstField = (globalSearchColumnsMap[field.fieldName] || [])[0];
+  if (firstField && row[firstField] !== undefined) {
+    fieldQueryValues[field.fieldName] = String(row[firstField]);
+  }
+  
+  globalPopoverVisible[field.fieldName] = false;
+};
+
 // 获取字典选项（响应式）
 const getDictOptions = (dictConfigId: number) => {
   const id = Number(dictConfigId);
@@ -277,7 +753,6 @@ const getDictOptions = (dictConfigId: number) => {
   // 访问 dictOptionCache 以建立响应式依赖
   void dictOptionCache[id];
   const options = dictOptionCache[id] || [];
-  console.log('getDictOptions 被调用, id:', id, '缓存数据:', options);
   return options;
 };
 
@@ -288,7 +763,6 @@ const getSqlOptions = (optionsSql: string) => {
   // 访问 sqlOptionCache 以建立响应式依赖
   void sqlOptionCache[key];
   const options = sqlOptionCache[key] || [];
-  console.log('getSqlOptions 被调用, SQL:', key, '缓存数据:', options);
   return options;
 };
 
@@ -298,7 +772,6 @@ const loadSqlOptions = async (optionsSql: string) => {
   if (!key || sqlOptionCache[key] || !dataSourceId.value) return;
   
   try {
-    console.log('加载SQL选项, SQL:', key);
     const queryRes = await service.post('/api/sysDataSource/executeSql', { 
       sql: key, 
       dataSourceId: dataSourceId.value 
@@ -306,7 +779,6 @@ const loadSqlOptions = async (optionsSql: string) => {
     
     if (queryRes.data.code === 200 && queryRes.data.result) {
       const result = queryRes.data.result || [];
-      console.log('SQL查询原始数据:', result);
       
       // 解析结果，取第一个字段为value，第二个为label
       sqlOptionCache[key] = result.map((item: any) => {
@@ -315,8 +787,6 @@ const loadSqlOptions = async (optionsSql: string) => {
         const label = keys.length > 1 ? item[keys[1]] : value;
         return { value, label };
       }).filter((opt: any) => opt.value !== undefined && opt.value !== null);
-      
-      console.log('SQL选项处理后:', sqlOptionCache[key]);
     } else {
       console.error('SQL查询接口返回错误码:', queryRes.data.code, queryRes.data.message);
     }
@@ -489,16 +959,13 @@ const loadDictOptions = async (dictConfigId: number) => {
   const id = Number(dictConfigId);
   if (!id || dictOptionCache[id]) return;
   try {
-    console.log('加载字典选项, dictConfigId:', id);
     const res = await getAPI(SysDictDataApi).apiSysDictDataListGet(id);
     if (res.data.code === 200) {
       const result = res.data.result || [];
-      console.log('字典原始数据:', result);
       dictOptionCache[id] = result.filter((item: any) => item.status === 1).map((item: any) => ({
         value: item.value,
         label: item.label
       }));
-      console.log('字典选项处理后:', dictOptionCache[id]);
     } else {
       console.error('字典接口返回错误码:', res.data.code, res.data.message);
     }
@@ -514,8 +981,18 @@ const getDateRangeMonths = (range: string): number => {
     case '3个月内': return 3;
     case '6个月内': return 6;
     case '1年内': return 12;
+    case '指定天数': return 0; // 特殊处理
     default: return 1;
   }
+};
+
+// 获取日期范围最大天数
+const getMaxDays = (item: any): number => {
+  if (item.defaultRange === '指定天数') {
+    return item.customDays || 30;
+  }
+  const months = getDateRangeMonths(item.defaultRange);
+  return months * 30;
 };
 
 // 日期范围变更时验证
@@ -525,25 +1002,19 @@ const onDateRangeChange = (val: any[], item: any, source: 'field' | 'param') => 
   const defaultRange = item.defaultRange;
   if (!defaultRange) return;
   
-  const maxMonths = getDateRangeMonths(defaultRange);
   const start = new Date(val[0]);
   const end = new Date(val[1]);
+  const daysDiff = Math.floor((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+  const maxDays = getMaxDays(item);
   
-  // 计算两个日期的月份差
-  const monthsDiff = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
-  const daysDiff = (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24);
-  
-  // 计算最大允许的天数（近似月数*30天）
-  const maxDays = maxMonths * 30;
-  
-  if (monthsDiff > maxMonths || daysDiff > maxDays) {
+  if (daysDiff > maxDays) {
     const label = source === 'field' ? (item.fieldText || item.fieldName) : (item.displayName || item.name);
-    ElMessage.warning(`${label}：日期范围超过${defaultRange}限制（当前${Math.floor(daysDiff)}天，最大允许约${maxDays}天）`);
+    ElMessage.warning(`${label}：日期范围超过${defaultRange}限制（当前${daysDiff}天，最大允许${maxDays}天）`);
     
     // 恢复为默认范围
     const today = new Date();
     const startDate = new Date(today);
-    startDate.setMonth(startDate.getMonth() - maxMonths);
+    startDate.setDate(startDate.getDate() - maxDays);
     const fmt = (d: Date) => d.toISOString().split('T')[0];
     
     if (source === 'field') {
@@ -561,35 +1032,61 @@ const applyDefaultRanges = (items: any[], queryValues: Record<string, any>, sour
     const name = source === 'field' ? item.fieldName : item.name;
     const defaultRange = item.defaultRange;
 
-    if (!defaultRange && defaultRange !== 0) return;
+    if (!defaultRange && defaultRange !== 0) {
+      return;
+    }
 
-    if (controlType === 'input') {
-      queryValues[name] = defaultRange;
-    } else if (controlType === 'select') {
-      // 下拉框：defaultRange 是索引值，从选项列表中取对应的值
-      const dictKey = source === 'field' ? item.dictConfig : item.dictConfig;
-      const optionsSql = item.optionsSql;
-      if (optionsSql && sqlOptionCache[optionsSql]) {
-        const opts = sqlOptionCache[optionsSql];
-        const idx = Number(defaultRange);
-        if (opts[idx]) queryValues[name] = opts[idx].value;
-      } else if (dictKey && dictOptionMap[dictKey]) {
-        const opts = dictOptionMap[dictKey];
-        const idx = Number(defaultRange);
-        if (opts[idx]) queryValues[name] = opts[idx].value;
-      }
-    } else if (controlType === 'number') {
-      queryValues[name] = Number(defaultRange);
-    } else if (controlType === 'date') {
-      queryValues[name] = defaultRange;
-    } else if (controlType === 'dateRange') {
-      // 日期范围：按字面意思计算起止日期（今天往前推指定月数 ~ 今天）
+    // 字段配置(source='field')：只对日期范围类型应用默认值
+    if (source === 'field' && controlType === 'dateRange') {
       const today = new Date();
-      const months = getDateRangeMonths(defaultRange);
       const startDate = new Date(today);
-      startDate.setMonth(startDate.getMonth() - months);
+      
+      if (defaultRange === '指定天数') {
+        const days = item.customDays || 30;
+        startDate.setDate(startDate.getDate() - days);
+      } else {
+        const months = getDateRangeMonths(defaultRange);
+        startDate.setMonth(startDate.getMonth() - months);
+      }
       const fmt = (d: Date) => d.toISOString().split('T')[0];
       queryValues[name] = [fmt(startDate), fmt(today)];
+      return;
+    }
+
+    // 参数配置(source='param')：所有类型都应用默认值
+    if (source === 'param') {
+      if (controlType === 'input') {
+        queryValues[name] = defaultRange;
+      } else if (controlType === 'select') {
+        const dictKey = item.dictConfig;
+        const optionsSql = item.optionsSql;
+        if (optionsSql && sqlOptionCache[optionsSql]) {
+          const opts = sqlOptionCache[optionsSql];
+          const idx = Number(defaultRange);
+          if (opts[idx]) queryValues[name] = opts[idx].value;
+        } else if (dictKey && dictOptionCache[dictKey]) {
+          const opts = dictOptionCache[dictKey];
+          const idx = Number(defaultRange);
+          if (opts[idx]) queryValues[name] = opts[idx].value;
+        }
+      } else if (controlType === 'number') {
+        queryValues[name] = Number(defaultRange);
+      } else if (controlType === 'date') {
+        queryValues[name] = defaultRange;
+      } else if (controlType === 'dateRange') {
+        const today = new Date();
+        const startDate = new Date(today);
+        
+        if (defaultRange === '指定天数') {
+          const days = item.customDays || 30;
+          startDate.setDate(startDate.getDate() - days);
+        } else {
+          const months = getDateRangeMonths(defaultRange);
+          startDate.setMonth(startDate.getMonth() - months);
+        }
+        const fmt = (d: Date) => d.toISOString().split('T')[0];
+        queryValues[name] = [fmt(startDate), fmt(today)];
+      }
     }
   });
 };
@@ -607,6 +1104,10 @@ const loadReportDetail = async () => {
     if (res.data.code === 200 && res.data.result) {
       const report = res.data.result;
       reportName.value = report.name || '报表预览';
+      // 同步更新路由meta.title，使标签页名称与菜单名称一致
+      route.meta.title = reportName.value;
+      // 同步更新tagsView中的标题（传入参数以匹配正确的标签页）
+      tagsViewStore.updateTagsViewTitle(route.path, reportName.value, route.params);
       currentSql.value = report.sql || '';
       dataSourceId.value = report.dataSourceId || 0;
 
@@ -639,16 +1140,11 @@ const loadReportDetail = async () => {
           });
 
           const loadPromises: Promise<void>[] = [];
-          console.log('开始加载字段字典和SQL选项，queryFields:', queryFields.value);
-          console.log('fieldConfig 原始数据:', report.fieldConfig);
           queryFields.value.forEach((field: any) => {
-            console.log('检查字段:', field.fieldName, 'type:', field.type, 'type类型:', typeof field.type, 'dictConfig:', field.dictConfig, 'dictConfig类型:', typeof field.dictConfig);
             if (field.type === 'select') {
               if (field.dictConfig) {
-                console.log('添加字典加载任务, dictConfig:', field.dictConfig);
                 loadPromises.push(loadDictOptions(field.dictConfig));
               } else if (field.optionsSql) {
-                console.log('添加SQL选项加载任务, optionsSql:', field.optionsSql);
                 loadPromises.push(loadSqlOptions(field.optionsSql));
               }
             }
@@ -1067,8 +1563,6 @@ const handleQuery = async () => {
 
     // 第一步：替换SQL中的@参数占位符
     let sql = replaceSqlParams(currentSql.value);
-    console.log('参数替换后SQL:', sql);
-
     // 第二步：将SQL作为子查询，在外层追加字段查询条件（同时处理重复列别名）
     sql = wrapSqlWithFieldQuery(sql);
     console.log('最终SQL:', sql);
@@ -1118,7 +1612,6 @@ const handleCurrentChange = (current: number) => {
 };
 
 const handleSortChange = ({ prop, order }: any) => {
-  console.log('排序变化:', { prop, order });
   // 更新对应列的排序状态
   columnSortState[prop] = order || '';
   // 排序时重置到第一页
@@ -1326,6 +1819,18 @@ const goBack = () => {
 onMounted(() => {
   loadReportDetail();
 });
+
+// 监听路由参数变化，重新加载报表数据
+watch(
+  () => route.params.id,
+  async (newId) => {
+    if (newId && Number(newId) !== reportId.value) {
+      reportId.value = Number(newId);
+      await loadReportDetail();
+    }
+  },
+  { immediate: false }
+);
 </script>
 
 <style scoped>
@@ -1378,6 +1883,74 @@ onMounted(() => {
 :deep(.el-table__header .cell) {
   font-weight: bold !important;
   text-align: center !important;
+}
+
+/* 全局搜索popover样式 */
+:deep(.global-search-popover) {
+  z-index: 3000 !important;
+  min-width: 400px !important;
+  max-width: 1400px !important;
+  width: max-content !important;
+}
+
+/* 全局搜索触发器样式 */
+.global-search-trigger-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  line-height: 24px;
+  padding: 0 10px;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  background-color: #fff;
+  cursor: pointer;
+  transition: border-color 0.2s;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.global-search-trigger-input:hover {
+  border-color: #c0c4cc;
+}
+
+.global-search-trigger-input.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.global-search-trigger-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #a8abb2;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.global-search-trigger-text.has-value {
+  color: #303133;
+}
+
+.global-search-trigger-icons {
+  display: flex;
+  align-items: center;
+  color: #909399;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+/* 全局搜索面板 */
+.global-search-popover-panel {
+  background: #fff;
+  padding: 12px;
+}
+
+.global-search-popover-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
 }
 
 /* 合计行样式 */
