@@ -6,7 +6,7 @@
           <span>{{ formData.id ? '编辑报表' : '新增报表' }}</span>
         </div>
       </template>
-      <el-form :model="formData" :rules="rules" ref="formRef" label-width="100px">
+      <el-form :model="formData" :rules="rules" ref="formRef" label-width="85px">
         <el-form-item label="报表名称" prop="name">
           <el-input v-model="formData.name" placeholder="请输入报表名称" />
         </el-form-item>
@@ -72,38 +72,38 @@
         <el-form-item>
           <el-tabs v-model="activeTab">
             <el-tab-pane label="字段配置" name="field">
-              <el-table :data="fieldList" style="width: 100%" max-height="675">
-                <el-table-column label="排序" width="70">
+              <el-table :data="fieldList" style="width: 1540px" max-height="675">
+                <el-table-column label="排序" width="60">
                   <template #default="scope">
                     <el-input v-model="scope.row.sort" type="number" style="width: 50px" />
                   </template>
                 </el-table-column>
-                <el-table-column label="排序列" width="100">
+                <el-table-column label="排序列" width="80">
                   <template #default="scope">
                     <el-select 
                       v-model="scope.row.orderType" 
                       placeholder="请选择"
                       clearable
-                      style="width: 60px"
+                      style="width: 65px"
                     >
                       <el-option label="升序" value="asc" />
                       <el-option label="降序" value="desc" />
                     </el-select>
                   </template>
                 </el-table-column>
-                <el-table-column label="字段名" min-width="100">
+                <el-table-column label="字段名" width="120">
                   <template #default="scope">
                     <el-input v-model="scope.row.fieldName" />
                   </template>
                 </el-table-column>
-                <el-table-column label="字段文本" min-width="100">
+                <el-table-column label="字段文本" width="120">
                   <template #default="scope">
                     <el-input v-model="scope.row.fieldText" />
                   </template>
                 </el-table-column>
-                <el-table-column label="查询类型" min-width="100">
+                <el-table-column label="查询类型" width="110">
                   <template #default="scope">
-                    <el-select v-model="scope.row.type">
+                    <el-select v-model="scope.row.type" style="width: 100px">
                       <el-option label="输入框" value="input" />
                       <el-option label="下拉框" value="select" />
                       <el-option label="数字" value="number" />
@@ -112,45 +112,49 @@
                     </el-select>
                   </template>
                 </el-table-column>
-                <el-table-column label="默认范围" min-width="150">
+                <el-table-column label="默认范围" width="200">
                   <template #default="scope">
                     <!-- 输入框类型：文本输入 -->
-                    <el-input v-if="scope.row.type === 'input'" v-model="scope.row.defaultRange" placeholder="默认值" style="width: 120px" />
+                    <el-input v-if="scope.row.type === 'input'" v-model="scope.row.defaultRange" placeholder="默认值" style="width: 110px" />
                     <!-- 下拉框类型：数字输入(索引值) -->
-                    <el-input-number v-else-if="scope.row.type === 'select'" v-model="scope.row.defaultRange" :min="0" :step="1" placeholder="索引值(默认0)" style="width: 130px" />
+                    <el-input-number v-else-if="scope.row.type === 'select'" v-model="scope.row.defaultRange" :min="0" :step="1" placeholder="索引值(默认0)" style="width: 110px" />
                     <!-- 数字类型：数字输入 -->
-                    <el-input-number v-else-if="scope.row.type === 'number'" v-model="scope.row.defaultRange" placeholder="默认数字" style="width: 130px" />
+                    <el-input-number v-else-if="scope.row.type === 'number'" v-model="scope.row.defaultRange" placeholder="默认数字" style="width: 110px" />
                     <!-- 日期类型：日期选择 -->
                     <el-date-picker v-else-if="scope.row.type === 'date'" v-model="scope.row.defaultRange" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 120px" />
-                    <!-- 日期范围类型：下拉选择 -->
-                    <el-select v-else-if="scope.row.type === 'dateRange'" v-model="scope.row.defaultRange" clearable placeholder="选择范围" style="width: 130px">
-                      <el-option label="1个月内" value="1个月内" />
-                      <el-option label="3个月内" value="3个月内" />
-                      <el-option label="6个月内" value="6个月内" />
-                      <el-option label="1年内" value="1年内" />
-                    </el-select>
+                    <!-- 日期范围类型：下拉选择 + 指定天数 -->
+                    <div v-else-if="scope.row.type === 'dateRange'" style="display: flex; gap: 4px; align-items: center">
+                      <el-select v-model="scope.row.defaultRange" clearable placeholder="选择范围" style="width: 85px" @change="scope.row.type === 'dateRange' && scope.row.defaultRange !== '指定天数' && (scope.row.customDays = undefined)">
+                        <el-option label="1个月内" value="1个月内" />
+                        <el-option label="3个月内" value="3个月内" />
+                        <el-option label="6个月内" value="6个月内" />
+                        <el-option label="1年内" value="1年内" />
+                        <el-option label="指定天数" value="指定天数" />
+                      </el-select>
+                      <el-input-number v-if="scope.row.defaultRange === '指定天数'" v-model="scope.row.customDays" :min="1" :step="1" placeholder="天数" style="width: 85px" />
+                    </div>
                     <span v-else style="color: #909399; font-size: 12px">-</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="锁定范围" min-width="80">
+                <el-table-column label="锁定范围" width="70">
                   <template #default="scope">
                     <el-checkbox v-model="scope.row.lockRange" :disabled="!scope.row.defaultRange && scope.row.defaultRange !== 0" />
                   </template>
                 </el-table-column>
-                <el-table-column label="小数位" width="90">
+                <el-table-column label="小数位" width="60">
                   <template #default="scope">
                     <el-input 
                       v-model.number="scope.row.decimalPlaces" 
                       type="number" 
                       :min="0" 
                       :max="10"
-                      style="width: 70px"
+                      style="width: 50px"
                       :disabled="scope.row.type !== 'number'"
                       placeholder="数字类型可配置"
                     />
                   </template>
                 </el-table-column>
-                <el-table-column label="选项SQL" width="200">
+                <el-table-column label="选项SQL" width="150">
                   <template #default="scope">
                     <el-input 
                       v-model="scope.row.optionsSql" 
@@ -158,10 +162,21 @@
                       :placeholder="scope.row.type === 'select' ? 'SELECT value,name FROM table' : '仅下拉框可配置'"
                       type="textarea"
                       :rows="2"
+                      resize="none"
                     />
+                    <el-button 
+                      size="small" 
+                      type="primary" 
+                      :disabled="scope.row.type !== 'select'"
+                      @click="openOptionsSqlDialog(scope.row, 'field')"
+                      style="margin-top: 5px; width: 100%"
+                    >
+                      <el-icon><Edit /></el-icon>
+                      编辑SQL
+                    </el-button>
                   </template>
                 </el-table-column>
-                <el-table-column label="字典配置" min-width="200">
+                <el-table-column label="字典配置" width="150">
                   <template #default="scope">
                     <el-input
                       :model-value="scope.row.dictConfigText || getDictTypeName(scope.row.dictConfig)"
@@ -175,32 +190,32 @@
                         <el-icon v-if="scope.row.dictConfig" style="cursor: pointer; margin-right: 5px" @click.stop="clearDictConfig(scope.row)">
                           <CircleClose />
                         </el-icon>
-                        <el-icon style="cursor: pointer"><el-search /></el-icon>
+                        <el-icon style="cursor: pointer"><Search /></el-icon>
                       </template>
                     </el-input>
                   </template>
                 </el-table-column>
-                <el-table-column label="列宽(px)" min-width="100">
+                <el-table-column label="列宽(px)" width="105">
                   <template #default="scope">
-                    <el-input-number v-model="scope.row.width" :min="0" :step="10" placeholder="auto" style="width: 100%" />
+                    <el-input-number v-model="scope.row.width" :min="0" :step="10" placeholder="auto" style="width: 90px" />
                   </template>
                 </el-table-column>
-                <el-table-column label="显示" min-width="80">
+                <el-table-column label="显示" width="50">
                   <template #default="scope">
                     <el-checkbox v-model="scope.row.show" />
                   </template>
                 </el-table-column>
-                <el-table-column label="查询" min-width="80">
+                <el-table-column label="查询" width="50">
                   <template #default="scope">
                     <el-checkbox v-model="scope.row.query" />
                   </template>
                 </el-table-column>
-                <el-table-column label="合计" min-width="80">
+                <el-table-column label="合计" width="50">
                   <template #default="scope">
                     <el-checkbox v-model="scope.row.total" />
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" min-width="80">
+                <el-table-column label="操作" width="60">
                   <template #default="scope">
                     <el-button
                       size="small"
@@ -214,20 +229,20 @@
               </el-table>
             </el-tab-pane>
             <el-tab-pane label="参数设置" name="param">
-              <el-table :data="paramList" style="width: 100%">
-                <el-table-column label="参数名" min-width="100">
+              <el-table :data="paramList" style="width: 1540px" max-height="675">
+                <el-table-column label="参数名" width="120">
                   <template #default="scope">
                     <el-input v-model="scope.row.name" />
                   </template>
                 </el-table-column>
-                <el-table-column label="显示名" min-width="100">
+                <el-table-column label="显示名" width="120">
                   <template #default="scope">
                     <el-input v-model="scope.row.displayName" />
                   </template>
                 </el-table-column>
-                <el-table-column label="控件类型" min-width="100">
+                <el-table-column label="控件类型" width="110">
                   <template #default="scope">
-                    <el-select v-model="scope.row.controlType">
+                    <el-select v-model="scope.row.controlType" style="width: 100px">
                       <el-option label="输入框" value="input" />
                       <el-option label="下拉框" value="select" />
                       <el-option label="数字" value="number" />
@@ -236,27 +251,31 @@
                     </el-select>
                   </template>
                 </el-table-column>
-                <el-table-column label="默认范围" min-width="150">
+                <el-table-column label="默认范围" width="200">
                   <template #default="scope">
-                    <el-input v-if="scope.row.controlType === 'input'" v-model="scope.row.defaultRange" placeholder="默认值" style="width: 120px" />
-                    <el-input-number v-else-if="scope.row.controlType === 'select'" v-model="scope.row.defaultRange" :min="0" :step="1" placeholder="索引值(默认0)" style="width: 130px" />
-                    <el-input-number v-else-if="scope.row.controlType === 'number'" v-model="scope.row.defaultRange" placeholder="默认数字" style="width: 130px" />
+                    <el-input v-if="scope.row.controlType === 'input'" v-model="scope.row.defaultRange" placeholder="默认值" style="width: 110px" />
+                    <el-input-number v-else-if="scope.row.controlType === 'select'" v-model="scope.row.defaultRange" :min="0" :step="1" placeholder="索引值(默认0)" style="width: 110px" />
+                    <el-input-number v-else-if="scope.row.controlType === 'number'" v-model="scope.row.defaultRange" placeholder="默认数字" style="width: 110px" />
                     <el-date-picker v-else-if="scope.row.controlType === 'date'" v-model="scope.row.defaultRange" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 120px" />
-                    <el-select v-else-if="scope.row.controlType === 'dateRange'" v-model="scope.row.defaultRange" clearable placeholder="选择范围" style="width: 130px">
-                      <el-option label="1个月内" value="1个月内" />
-                      <el-option label="3个月内" value="3个月内" />
-                      <el-option label="6个月内" value="6个月内" />
-                      <el-option label="1年内" value="1年内" />
-                    </el-select>
+                    <div v-else-if="scope.row.controlType === 'dateRange'" style="display: flex; gap: 4px; align-items: center">
+                      <el-select v-model="scope.row.defaultRange" clearable placeholder="选择范围" style="width: 85px" @change="onParamDefaultRangeChange(scope.row)">
+                        <el-option label="1个月内" value="1个月内" />
+                        <el-option label="3个月内" value="3个月内" />
+                        <el-option label="6个月内" value="6个月内" />
+                        <el-option label="1年内" value="1年内" />
+                        <el-option label="指定天数" value="指定天数" />
+                      </el-select>
+                      <el-input-number v-if="scope.row.defaultRange === '指定天数'" v-model="scope.row.customDays" :min="1" :step="1" placeholder="天数" style="width: 85px" />
+                    </div>
                     <span v-else style="color: #909399; font-size: 12px">-</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="锁定范围" min-width="80">
+                <el-table-column label="锁定范围" width="70">
                   <template #default="scope">
                     <el-checkbox v-model="scope.row.lockRange" :disabled="!scope.row.defaultRange && scope.row.defaultRange !== 0" />
                   </template>
                 </el-table-column>
-                <el-table-column label="选项SQL" width="200">
+                <el-table-column label="选项SQL" width="150">
                   <template #default="scope">
                     <el-input 
                       v-model="scope.row.optionsSql" 
@@ -264,10 +283,21 @@
                       :placeholder="scope.row.controlType === 'select' ? 'SELECT value,name FROM table' : '仅下拉框可配置'"
                       type="textarea"
                       :rows="2"
+                      resize="none"
                     />
+                    <el-button 
+                      size="small" 
+                      type="primary" 
+                      :disabled="scope.row.controlType !== 'select'"
+                      @click="openOptionsSqlDialog(scope.row, 'param')"
+                      style="margin-top: 5px; width: 100%"
+                    >
+                      <el-icon><Edit /></el-icon>
+                      编辑SQL
+                    </el-button>
                   </template>
                 </el-table-column>
-                <el-table-column label="字典配置" min-width="200">
+                <el-table-column label="字典配置" width="150">
                   <template #default="scope">
                     <el-input
                       :model-value="scope.row.dictConfigText || getDictTypeName(scope.row.dictConfig)"
@@ -286,17 +316,17 @@
                     </el-input>
                   </template>
                 </el-table-column>
-                <el-table-column label="结束参数" min-width="100">
+                <el-table-column label="结束参数" width="120">
                   <template #default="scope">
                     <el-input v-model="scope.row.endParam" />
                   </template>
                 </el-table-column>
-                <el-table-column label="查询条件" min-width="80">
+                <el-table-column label="查询条件" width="70">
                   <template #default="scope">
                     <el-checkbox v-model="scope.row.isQueryCondition" />
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" min-width="80">
+                <el-table-column label="操作" width="120">
                   <template #default="scope">
                     <el-button
                       size="small"
@@ -365,6 +395,33 @@
         <el-button type="primary" @click="confirmDictSelect">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 选项SQL编辑弹窗 -->
+    <el-dialog
+      v-model="optionsSqlDialogVisible"
+      title="编辑选项SQL"
+      width="700px"
+      :close-on-click-modal="false"
+    >
+      <div class="options-sql-dialog">
+        <div class="sql-tips">
+          <p>请输入查询SQL，返回结果应包含两列以上：</p>
+          <p><strong>value</strong>：选项的值 &nbsp;&nbsp; <strong>name/label/text</strong>：选项的显示文本</p>
+          <p>示例：SELECT id as value, name,sex,ages... FROM sys_dict_data WHERE status = 1</p>
+        </div>
+        <el-input
+          v-model="currentOptionsSql"
+          type="textarea"
+          :rows="12"
+          placeholder="SELECT value, name FROM table"
+          class="options-sql-editor"
+        />
+      </div>
+      <template #footer>
+        <el-button @click="optionsSqlDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmOptionsSql">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -429,7 +486,7 @@ const route = useRoute();
 
 // 表单数据
 const formData = reactive({
-  id: '',
+  id: 0,
   name: '',
   dataSourceId: '',
   dataSourceName: '',
@@ -784,6 +841,17 @@ const loadReportDetail = async () => {
         // 解析参数配置
         if (report.paramConfig) {
           paramList.value = JSON.parse(report.paramConfig);
+          // 补全缺失的字段，确保所有配置项都有默认值
+          paramList.value.forEach((param: any) => {
+            if (param.defaultRange === undefined) param.defaultRange = '';
+            if (param.customDays === undefined) param.customDays = undefined;
+            if (param.lockRange === undefined) param.lockRange = false;
+            if (param.optionsSql === undefined) param.optionsSql = '';
+            if (param.dictConfig === undefined) param.dictConfig = '';
+            if (param.endParam === undefined) param.endParam = '';
+            if (param.isQueryCondition === undefined) param.isQueryCondition = true;
+            if (param.isDisplayField === undefined) param.isDisplayField = false;
+          });
         }
         // 加载SQL到编辑器
         if (report.sql && editor) {
@@ -1001,6 +1069,34 @@ const clearDictConfig = (row: any) => {
   row.dictConfig = null;
   row.dictConfigText = '';
   ElMessage.success('字典配置已清除');
+};
+
+// 参数默认范围变更处理
+const onParamDefaultRangeChange = (row: any) => {
+  if (row.defaultRange !== '指定天数') {
+    row.customDays = undefined;
+  }
+};
+
+// 选项SQL编辑弹窗相关
+const optionsSqlDialogVisible = ref(false);
+const currentOptionsSql = ref('');
+const currentOptionsSqlRow = ref<any>(null);
+
+// 打开选项SQL编辑弹窗
+const openOptionsSqlDialog = (row: any, type: string) => {
+  currentOptionsSqlRow.value = row;
+  currentOptionsSql.value = row.optionsSql || '';
+  optionsSqlDialogVisible.value = true;
+};
+
+// 确认选项SQL
+const confirmOptionsSql = () => {
+  if (currentOptionsSqlRow.value) {
+    currentOptionsSqlRow.value.optionsSql = currentOptionsSql.value;
+    ElMessage.success('SQL保存成功');
+  }
+  optionsSqlDialogVisible.value = false;
 };
 
 // SQL智能提示
@@ -1272,6 +1368,7 @@ const parseSqlFields = (fieldsStr: string) => {
       orderType: '',
       decimalPlaces: '',
       defaultRange: '',
+      customDays: undefined,
       lockRange: false,
       fieldName,
       fieldText,
@@ -1339,6 +1436,7 @@ const generateParams = () => {
           displayName: paramName,
           controlType: 'input',
           defaultRange: '',
+          customDays: undefined,
           lockRange: false,
           options: '',
           optionsSql: '',
@@ -1388,6 +1486,7 @@ const addParam = () => {
     displayName: '',
     controlType: 'input',
     defaultRange: '',
+    customDays: undefined,
     lockRange: false,
     options: '',
     optionsSql: '',
@@ -1409,12 +1508,27 @@ const handleSubmit = async () => {
       try {
         // 保存字段配置
         formData.fieldConfig = JSON.stringify(fieldList.value);
+        // 规范化参数配置，确保所有字段都存在
+        paramList.value.forEach((param: any) => {
+          if (param.defaultRange === undefined) param.defaultRange = '';
+          if (param.customDays === undefined) param.customDays = undefined;
+          if (param.lockRange === undefined) param.lockRange = false;
+          if (param.optionsSql === undefined) param.optionsSql = '';
+          if (param.dictConfig === undefined) param.dictConfig = '';
+          if (param.endParam === undefined) param.endParam = '';
+          if (param.isQueryCondition === undefined) param.isQueryCondition = true;
+          if (param.isDisplayField === undefined) param.isDisplayField = false;
+        });
         // 保存参数配置
         formData.paramConfig = JSON.stringify(paramList.value);
         
         if (formData.id) {
-          // 编辑
-          await getAPI(ReportApi).apiSysReportUpdatePut(formData);
+          // 编辑 - 确保id是数字类型
+          const updateData = {
+            ...formData,
+            id: Number(formData.id)
+          };
+          await getAPI(ReportApi).apiSysReportUpdatePut(updateData);
           ElMessage.success('编辑成功');
         } else {
           // 新增
