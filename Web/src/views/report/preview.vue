@@ -729,8 +729,6 @@ const executeGlobalSearchByField = async (field: any) => {
       
       if (result.length === 0) {
         ElMessage.info('未找到匹配的数据');
-      } else {
-        ElMessage.success(`找到 ${result.length} 条数据`);
       }
     }
   } catch (e) {
