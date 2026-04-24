@@ -48,7 +48,7 @@
                         {{ getParamSelectLabel(param.name, param.optionsSql) || '点击搜索' }}
                       </span>
                       <span class="global-search-trigger-icons">
-                        <el-icon v-if="paramValues[param.name]" style="cursor: pointer; margin-right: 4px;" @click.stop="() => { paramValues[param.name] = ''; closeParamGlobalPopover(param); }"><CircleClose /></el-icon>
+                        <el-icon v-if="paramValues[param.name]" style="cursor: pointer; margin-right: 4px;" @click.stop="() => { paramValues[param.name] = ''; paramSelectLabelMap[param.name] = ''; closeParamGlobalPopover(param); }"><CircleClose /></el-icon>
                         <el-icon><Search /></el-icon>
                       </span>
                     </div>
@@ -136,10 +136,10 @@
                   <div class="global-search-wrapper" style="position: relative; width: 100%;" :ref="(el) => { searchTriggerRefs[field.fieldName] = el; }">
                     <div class="global-search-trigger-input" :class="{ 'is-disabled': field.lockRange }" @click="() => showGlobalPopover(field)">
                       <span class="global-search-trigger-text" :class="{ 'has-value': fieldQueryValues[field.fieldName] }">
-                        {{ fieldQueryValues[field.fieldName] || '点击搜索' }}
+                        {{ getFieldSelectLabel(field.fieldName) || '点击搜索' }}
                       </span>
                       <span class="global-search-trigger-icons">
-                        <el-icon v-if="fieldQueryValues[field.fieldName]" style="cursor: pointer; margin-right: 4px;" @click.stop="() => { fieldQueryValues[field.fieldName] = ''; closeGlobalPopover(field); }"><CircleClose /></el-icon>
+                        <el-icon v-if="fieldQueryValues[field.fieldName]" style="cursor: pointer; margin-right: 4px;" @click.stop="() => { fieldQueryValues[field.fieldName] = ''; fieldSelectLabelMap[field.fieldName] = ''; closeGlobalPopover(field); }"><CircleClose /></el-icon>
                         <el-icon><Search /></el-icon>
                       </span>
                     </div>
@@ -385,12 +385,19 @@ const paramGlobalSearchColumnsMap = reactive<Record<string, string[]>>({});
 const paramGlobalSearchLoadingMap = reactive<Record<string, boolean>>({});
 const paramGlobalPopoverVisible = reactive<Record<string, boolean>>({});
 
-// 获取参数选中值的显示文本（改为直接返回第一列的值）
+// 参数选中值的显示文本缓存（第二列的值用于显示）
+const paramSelectLabelMap = reactive<Record<string, string>>({});
+// 字段选中值的显示文本缓存（第二列的值用于显示）
+const fieldSelectLabelMap = reactive<Record<string, string>>({});
+
+// 获取参数选中值的显示文本（返回第二列的值）
 const getParamSelectLabel = (paramName: string, optionsSql: string): string => {
-  const value = paramValues[paramName];
-  if (!value || !optionsSql) return '';
-  // 直接返回选中的值（第一列的值）
-  return String(value);
+  return paramSelectLabelMap[paramName] || '';
+};
+
+// 获取字段选中值的显示文本（返回第二列的值）
+const getFieldSelectLabel = (fieldName: string): string => {
+  return fieldSelectLabelMap[fieldName] || '';
 };
 
 // 计算参数popover位置
@@ -494,19 +501,17 @@ const executeParamGlobalSearch = async (param: any) => {
 const handleParamGlobalRowSelect = (row: any, param: any) => {
   if (!row || !param) return;
   
-  console.log('handleParamGlobalRowSelect called for param:', param.name, 'row:', row);
-  
   const columns = paramGlobalSearchColumnsMap[param.name] || [];
-  console.log('columns for param:', param.name, columns);
-  console.log('row keys:', Object.keys(row));
   
-  // 取第一列的值
+  // 第一列的值保存为value（用于SQL生成）
   const firstField = columns[0];
-  console.log('firstField:', firstField, 'value:', row[firstField]);
+  // 第二列的值用于显示
+  const secondField = columns[1];
   
   if (firstField && row[firstField] !== undefined && row[firstField] !== null) {
     paramValues[param.name] = String(row[firstField]);
-    console.log('Set paramValues[' + param.name + '] =', paramValues[param.name]);
+    // 第二列的值用于显示，如果存在则用第二列，否则用第一列
+    paramSelectLabelMap[param.name] = secondField && row[secondField] !== undefined ? String(row[secondField]) : String(row[firstField]);
   }
   
   paramGlobalPopoverVisible[param.name] = false;
@@ -738,9 +743,17 @@ const executeGlobalSearchByField = async (field: any) => {
 const handleGlobalRowSelect = (row: any, field: any) => {
   if (!row || !field) return;
   
-  const firstField = (globalSearchColumnsMap[field.fieldName] || [])[0];
+  const columns = globalSearchColumnsMap[field.fieldName] || [];
+  
+  // 第一列的值保存为value（用于SQL生成）
+  const firstField = columns[0];
+  // 第二列的值用于显示
+  const secondField = columns[1];
+  
   if (firstField && row[firstField] !== undefined) {
     fieldQueryValues[field.fieldName] = String(row[firstField]);
+    // 第二列的值用于显示，如果存在则用第二列，否则用第一列
+    fieldSelectLabelMap[field.fieldName] = secondField && row[secondField] !== undefined ? String(row[secondField]) : String(row[firstField]);
   }
   
   globalPopoverVisible[field.fieldName] = false;
