@@ -433,6 +433,7 @@ const showParamGlobalPopover = (param: any) => {
 const closeParamGlobalPopover = (param: any) => {
   paramGlobalPopoverVisible[param.name] = false;
   paramValues[param.name] = '';
+  paramSelectLabelMap[param.name] = '';
   paramGlobalSearchKeywordMap[param.name] = '';
 };
 
@@ -562,6 +563,7 @@ const showGlobalPopover = (field: any) => {
 const closeGlobalPopover = (field: any) => {
   globalPopoverVisible[field.fieldName] = false;
   fieldQueryValues[field.fieldName] = '';
+  fieldSelectLabelMap[field.fieldName] = '';
   globalSearchKeywordMap[field.fieldName] = '';
 };
 
