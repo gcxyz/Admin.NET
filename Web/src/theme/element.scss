@@ -309,6 +309,27 @@
 	/*修复 Dropdown 下拉菜单样式问题 2022.03.04*/
 }
 
+/* 侧边栏菜单文字换行
+------------------------------- */
+.layout-container .el-aside .el-menu-item span,
+.layout-container .el-aside .el-sub-menu__title span {
+	white-space: normal !important;
+	word-break: break-word !important;
+	line-height: 1.4 !important;
+}
+.layout-container .el-aside .el-menu--vertical .el-menu-item {
+	height: auto !important;
+	min-height: var(--el-menu-item-height-default) !important;
+	padding-top: 6px !important;
+	padding-bottom: 6px !important;
+}
+.layout-container .el-aside .el-menu--vertical .el-sub-menu__title {
+	height: auto !important;
+	min-height: var(--el-menu-item-height-default) !important;
+	padding-top: 6px !important;
+	padding-bottom: 6px !important;
+}
+
 .el-dropdown-menu .el-dropdown-menu__item {
 	white-space: nowrap;
 

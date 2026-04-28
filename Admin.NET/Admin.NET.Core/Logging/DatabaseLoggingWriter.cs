@@ -158,6 +158,28 @@ public class DatabaseLoggingWriter : IDatabaseLoggingWriter, IDisposable
 
             // 记录操作日志
             if (!await _sysConfigService.GetConfigValue<bool>(ConfigConst.SysOpLog)) return;
+            
+            // ExecuteSql接口：message返回不带换行符的SQL，result返回空
+            string returnResult = null;
+            var actionType = loggingMonitor.actionTypeName?.ToString();
+            var isExecuteSql = actionType != null && actionType.Contains("ExecuteSql");
+            if (isExecuteSql && logMsg.Exception == null)
+            {
+                // 执行成功时，构建返回结果：SQL去除换行符，result为空
+                var returnInfo = loggingMonitor.returnInformation;
+                var cleanSql = (returnInfo?.message?.ToString() ?? "")
+                    .Replace("\r\n", " ")
+                    .Replace("\r", " ")
+                    .Replace("\n", " ")
+                    .Replace("\"", "\\\"");
+                returnResult = "{\"code\":200,\"type\":\"success\",\"message\":\"" + cleanSql + "\",\"result\":\"\"}";
+            }
+            else
+            {
+                // 其他接口或异常时，正常记录返回值
+                returnResult = loggingMonitor.returnInformation == null ? null : JSON.Serialize(loggingMonitor.returnInformation);
+            }
+            
             await _db.Insertable(new SysLogOp
             {
                 ControllerName = loggingMonitor.controllerName,
@@ -177,7 +199,7 @@ public class DatabaseLoggingWriter : IDatabaseLoggingWriter, IDisposable
                 HttpMethod = loggingMonitor.httpMethod,
                 RequestUrl = loggingMonitor.requestUrl,
                 RequestParam = (loggingMonitor.parameters == null || loggingMonitor.parameters.Count == 0) ? null : JSON.Serialize(loggingMonitor.parameters[0].value),
-                ReturnResult = loggingMonitor.returnInformation == null ? null : JSON.Serialize(loggingMonitor.returnInformation),
+                ReturnResult = returnResult,
                 EventId = logMsg.EventId.Id,
                 ThreadId = logMsg.ThreadId,
                 TraceId = logMsg.TraceId,

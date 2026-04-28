@@ -76,6 +76,12 @@ public class SysReport : EntityBase
     public string Menu { get; set; }
 
     /// <summary>
+    /// 菜单生成时间
+    /// </summary>
+    [SugarColumn(ColumnDescription = "菜单生成时间")]
+    public DateTime? MenuTime { get; set; }
+
+    /// <summary>
     /// 创建时间
     /// </summary>
     [SugarColumn(ColumnDescription = "创建时间")]

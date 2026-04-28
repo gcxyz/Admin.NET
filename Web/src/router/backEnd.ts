@@ -111,10 +111,22 @@ export function setFilterRouteEnd() {
 		}
 	};
 	
-	// 添加报表预览路由
+	// 添加报表预览路由（支持所有报表ID路径）
 	const reportPreviewRoute = {
-		path: '/report/preview',
+		path: '/report/preview/:id',
 		name: 'reportPreview',
+		component: () => import('../views/report/preview.vue'),
+		meta: {
+			title: '报表预览',
+			isHide: true,
+			roles: ['admin']
+		}
+	};
+	
+	// 添加报表预览的兼容路由（支持旧版query参数模式）
+	const reportPreviewQueryRoute = {
+		path: '/report/preview',
+		name: 'reportPreviewQuery',
 		component: () => import('../views/report/preview.vue'),
 		meta: {
 			title: '报表预览',
@@ -137,6 +149,7 @@ export function setFilterRouteEnd() {
 	
 	tempRoutes[0].children.push(reportDetailRoute);
 	tempRoutes[0].children.push(reportPreviewRoute);
+	tempRoutes[0].children.push(reportPreviewQueryRoute);
 	tempRoutes[0].children.push(reportTestEditorRoute);
 	
 	let filterRouteEnd: any = formatTwoStageRoutes(formatFlatteningRoutes(tempRoutes));

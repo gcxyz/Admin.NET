@@ -403,9 +403,14 @@ const getFieldSelectLabel = (fieldName: string): string => {
 // 计算参数popover位置
 const getParamPopoverStyle = (paramName: string): string => {
   const triggerEl = searchTriggerRefs[paramName];
-  const popoverWidth = 600;
+  const columns = paramGlobalSearchColumnsMap[paramName] || [];
+  const columnCount = columns.length;
+  const minWidth = 400;
+  const maxWidth = 1200;
+  const perColumnWidth = 120;
+  const popoverWidth = Math.min(maxWidth, Math.max(minWidth, columnCount * perColumnWidth));
   if (!triggerEl) {
-    return 'position: fixed; top: -9999px; left: -9999px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);';
+    return `position: fixed; top: -9999px; left: -9999px; z-index: 99999; width: ${popoverWidth}px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
   }
   const rect = triggerEl.getBoundingClientRect();
   const viewportWidth = window.innerWidth;
@@ -414,7 +419,7 @@ const getParamPopoverStyle = (paramName: string): string => {
   if (rightEdge > viewportWidth - 10) {
     left = Math.max(10, viewportWidth - popoverWidth - 10);
   }
-  return `position: fixed; top: ${rect.bottom + 4}px; left: ${left}px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
+  return `position: fixed; top: ${rect.bottom + 4}px; left: ${left}px; z-index: 99999; width: ${popoverWidth}px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
 };
 
 // 显示参数全局搜索popover
@@ -467,12 +472,11 @@ const executeParamGlobalSearch = async (param: any) => {
     if (baseSql.toUpperCase().includes('WHERE')) {
       searchSql = baseSql.replace(/WHERE/i, `WHERE (${likeConditions}) AND`);
     } else {
-      const fromMatch = baseSql.match(/FROM\s+/i);
+      const fromMatch = baseSql.match(/(.*?\bFROM\b\s+[\s\S]*?)(\bWHERE\b|\bORDER\b|\bGROUP\b|\bHAVING\b|\bLIMIT\b|\bUNION\b|$)/i);
       if (fromMatch) {
-        const fromIndex = baseSql.toUpperCase().indexOf('FROM');
-        searchSql = baseSql.substring(0, fromIndex + 4) + ` WHERE ${likeConditions}` + baseSql.substring(fromIndex + 4);
+        searchSql = fromMatch[1] + ' WHERE (' + likeConditions + ')' + (fromMatch[2] || '');
       } else {
-        searchSql = baseSql + ` WHERE ${likeConditions}`;
+        searchSql = baseSql + ' WHERE (' + likeConditions + ')';
       }
     }
 
@@ -530,9 +534,16 @@ const searchTriggerRefs = reactive<Record<string, any>>({});
 // 计算popover位置（teleport到body后需要计算fixed位置，处理屏幕边缘溢出）
 const getPopoverStyle = (field: any) => {
   const triggerEl = searchTriggerRefs[field.fieldName];
-  const popoverWidth = 600;
+  // 根据列数动态计算宽度：每列至少100px，最少400px，最大1200px
+  const columns = globalSearchColumnsMap[field.fieldName] || [];
+  const columnCount = columns.length;
+  const minWidth = 400;
+  const maxWidth = 1200;
+  const perColumnWidth = 120;
+  const popoverWidth = Math.min(maxWidth, Math.max(minWidth, columnCount * perColumnWidth));
+  
   if (!triggerEl) {
-    return 'position: fixed; top: -9999px; left: -9999px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);';
+    return `position: fixed; top: -9999px; left: -9999px; z-index: 99999; width: ${popoverWidth}px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
   }
   const rect = triggerEl.getBoundingClientRect();
   const viewportWidth = window.innerWidth;
@@ -543,7 +554,7 @@ const getPopoverStyle = (field: any) => {
   if (rightEdge > viewportWidth - 10) {
     left = Math.max(10, viewportWidth - popoverWidth - 10);
   }
-  return `position: fixed; top: ${rect.bottom + 4}px; left: ${left}px; z-index: 99999; width: 600px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
+  return `position: fixed; top: ${rect.bottom + 4}px; left: ${left}px; z-index: 99999; width: ${popoverWidth}px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; box-shadow: 0 2px 12px 0 rgba(0,0,0,.15);`;
 };
 
 // 显示全局搜索popover
@@ -663,11 +674,11 @@ const executeGlobalSearchByField = async (field: any) => {
       if (/\bWHERE\b/i.test(baseSql)) {
         searchSql = baseSql.replace(/\bWHERE\b/i, `WHERE (${likeConditions}) AND`);
       } else {
-        const fromMatch = baseSql.match(/(.*?\bFROM\b\s+\S+)(.*)/i);
+        const fromMatch = baseSql.match(/(.*?\bFROM\b\s+[\s\S]*?)(\bWHERE\b|\bORDER\b|\bGROUP\b|\bHAVING\b|\bLIMIT\b|\bUNION\b|$)/i);
         if (fromMatch) {
-          searchSql = fromMatch[1] + ' WHERE ' + likeConditions + (fromMatch[2] || '');
+          searchSql = fromMatch[1] + ' WHERE (' + likeConditions + ')' + (fromMatch[2] || '');
         } else {
-          searchSql = baseSql + ' WHERE ' + likeConditions;
+          searchSql = baseSql + ' WHERE (' + likeConditions + ')';
         }
       }
     } else {

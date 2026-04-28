@@ -25,10 +25,12 @@
       </el-table-column>
       <el-table-column prop="menu" label="菜单" min-width="80">
         <template #default="scope">
-          <el-tag type="info">{{ scope.row.menu }}</el-tag>
+          <el-tag :type="(scope.row.menu && !isNaN(Number(scope.row.menu)) && Number(scope.row.menu) > 0) ? 'success' : 'info'">{{ (scope.row.menu && !isNaN(Number(scope.row.menu)) && Number(scope.row.menu) > 0) ? '已生成' : '未生成' }}</el-tag>
         </template>
       </el-table-column>
+      <el-table-column prop="menuTime" label="菜单时间" min-width="150" show-overflow-tooltip />
       <el-table-column prop="createTime" label="创建时间" min-width="150" show-overflow-tooltip />
+      <el-table-column prop="updateTime" label="更新时间" min-width="150" show-overflow-tooltip />
       <el-table-column label="操作" min-width="180" fixed="right">
         <template #default="scope">
           <div style="display: flex; gap: 4px; flex-wrap: nowrap;">
@@ -41,7 +43,7 @@
             <el-button size="small" circle @click="handleDelete(scope.row)" type="danger" title="删除">
               <el-icon><Delete /></el-icon>
             </el-button>
-            <el-button size="small" circle @click="handleMenu(scope.row)" type="warning" title="生成菜单">
+            <el-button size="small" circle @click="handleMenu(scope.row)" :type="(scope.row.menu && !isNaN(Number(scope.row.menu)) && Number(scope.row.menu) > 0) ? 'danger' : 'warning'" :title="(scope.row.menu && !isNaN(Number(scope.row.menu)) && Number(scope.row.menu) > 0) ? '删除菜单' : '生成菜单'">
               <el-icon><Menu /></el-icon>
             </el-button>
           </div>
@@ -157,27 +159,29 @@ const handleDelete = (row: any) => {
   });
 };
 
-// 生成菜单
-const handleMenu = (row: any) => {
+// 生成/删除菜单
+const handleMenu = async (row: any) => {
+  const isGenerated = !!(row.menu && !isNaN(Number(row.menu)) && Number(row.menu) > 0);
+  
   ElMessageBox.confirm(
-    `确定要为报表「${row.name}」生成菜单吗？`,
+    isGenerated 
+      ? `报表「${row.name}」已生成菜单，确定要删除菜单吗？` 
+      : `确定要为报表「${row.name}」生成菜单吗？`,
     '提示',
     {
-      confirmButtonText: '确定',
+      confirmButtonText: isGenerated ? '删除' : '生成',
       cancelButtonText: '取消',
-      type: 'info'
+      type: isGenerated ? 'warning' : 'info'
     }
   ).then(async () => {
     try {
-      // 这里需要调用生成菜单的API
-      ElMessage.success('菜单生成成功');
+      await getAPI(ReportApi).apiSysReportGenerateMenuPost({ id: row.id });
+      ElMessage.success(isGenerated ? '菜单已删除' : '菜单生成成功');
       loadReportList();
-    } catch (error) {
-      ElMessage.error('菜单生成失败');
+    } catch (error: any) {
+      ElMessage.error(error?.message || (isGenerated ? '菜单删除失败' : '菜单生成失败'));
     }
-  }).catch(() => {
-    // 取消操作
-  });
+  }).catch(() => {});
 };
 
 // 初始化

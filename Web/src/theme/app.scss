@@ -203,6 +203,22 @@ body,
 	}
 }
 
+/* 侧边栏菜单文字换行（全局覆盖）
+------------------------------- */
+.layout-container .layout-aside .el-menu-item span,
+.layout-container .layout-aside .el-sub-menu__title span {
+	white-space: normal !important;
+	word-break: break-word !important;
+	line-height: 1.4 !important;
+}
+.layout-container .layout-aside .el-menu--vertical .el-menu-item,
+.layout-container .layout-aside .el-menu--vertical .el-sub-menu__title {
+	height: auto !important;
+	min-height: var(--el-menu-item-height-default) !important;
+	padding-top: 6px !important;
+	padding-bottom: 6px !important;
+}
+
 /* element plus 全局样式
 ------------------------------- */
 .layout-breadcrumb-seting {

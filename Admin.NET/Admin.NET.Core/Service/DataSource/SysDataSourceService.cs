@@ -161,10 +161,14 @@ public class SysDataSourceService : IDynamicApiController, ITransient
     [ApiDescriptionSettings(Name = "执行SQL")]
     public async Task<AdminResult<object>> ExecuteSql([FromBody] ExecuteSqlInput input)
     {
+        SysDataSource dataSource = null;
+        SqlSugarClient db = null;
+        var startTime = DateTime.Now;
+        string actualSql = null;
         try
         {
             // 获取数据源
-            var dataSource = await _rep.GetByIdAsync(input.DataSourceId);
+            dataSource = await _rep.GetByIdAsync(input.DataSourceId);
             if (dataSource == null)
             {
                 return new AdminResult<object>
@@ -176,17 +180,30 @@ public class SysDataSourceService : IDynamicApiController, ITransient
                 };
             }
 
-            // 创建SqlSugar客户端
-            var db = new SqlSugarClient(new ConnectionConfig
+            // 创建SqlSugar客户端，设置300秒命令超时
+            db = new SqlSugarClient(new ConnectionConfig
             {
                 ConnectionString = dataSource.ConnectionString,
                 DbType = GetDbType(dataSource.DbType),
                 IsAutoCloseConnection = true
             });
 
-            // 执行SQL查询
+            // 设置命令超时时间为300秒（5分钟）
+            db.Ado.CommandTimeOut = 300;
+            
+            // SQL执行前日志，捕获实际执行的SQL
+            db.Aop.OnLogExecuting = (sql, pars) =>
+            {
+                actualSql = UtilMethods.GetNativeSql(sql, pars);
+                var log = $"【报表SQL查询 - {DateTime.Now}】\r\n【数据源】：{dataSource.Name}\r\n【SQL】：{actualSql}";
+                Log.Information(log);
+            };
+            
             var result = await db.Ado.SqlQueryAsync<dynamic>(input.Sql);
 
+            // 执行时间
+            var elapsed = (DateTime.Now - startTime).TotalSeconds;
+            
             // 将结果转换为小写字段名，确保前端能正确匹配
             var resultList = new List<Dictionary<string, object>>();
             foreach (var item in result)
@@ -202,16 +219,25 @@ public class SysDataSourceService : IDynamicApiController, ITransient
                 resultList.Add(dict);
             }
 
+            // 执行完成日志（仅记录SQL和耗时，不记录返回值）
+            var finishLog = $"【报表SQL查询完成 - {DateTime.Now}】\r\n【数据源】：{dataSource.Name}\r\n【耗时】：{elapsed:F2}秒\r\n【返回行数】：{resultList.Count}";
+            Log.Information(finishLog);
+
+            // 返回查询结果，SQL已在message中（包含换行符，日志层会处理）
             return new AdminResult<object>
             {
                 Code = 200,
                 Type = "success",
-                Message = "",
+                Message = actualSql ?? input.Sql,
                 Result = resultList
             };
         }
         catch (Exception ex)
         {
+            // 错误日志（记录SQL和错误信息）
+            var errorLog = $"【报表SQL查询错误 - {DateTime.Now}】\r\n【数据源】：{dataSource?.Name}\r\n【错误】：{ex.Message}";
+            Log.Error(errorLog, ex);
+            
             return new AdminResult<object>
             {
                 Code = 500,

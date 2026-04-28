@@ -150,24 +150,33 @@ const initTagsView = async () => {
 // 处理可开启多标签详情，单标签详情（动态路由（xxx/:id/:name"），普通路由处理）
 const solveAddTagsView = async (path: string, to?: RouteToFrom) => {
 	let isDynamicPath = to?.meta?.isDynamic ? to.meta.isDynamicPath : path;
-	let current = state.tagsViewList.filter(
-		(v: RouteItem) =>
-			v.path === isDynamicPath &&
-			isObjectValueEqual(
-				to?.meta?.isDynamic ? (v.params ? v.params : {}) : v.query ? v.query : {},
-				to?.meta?.isDynamic ? (to?.params ? to?.params : {}) : to?.query ? to?.query : {}
-			)
-	);
+	// 直接从 path 中提取参数作为唯一标识（如 /report/preview/123 → 123）
+	const pathParams = isDynamicPath ? path.replace(isDynamicPath.split(':')[0], '').split('/').filter(Boolean).join('-') : '';
+	let currentUrl = pathParams ? `${isDynamicPath}-${pathParams}` : setTagsViewHighlight(to);
+	let current = state.tagsViewList.filter((v: RouteItem) => {
+		// 先匹配 url（包含参数信息的唯一标识）
+		if (v.url && v.url === currentUrl) return true;
+		return false;
+	});
 	if (current.length <= 0) {
-		// 防止：Avoid app logic that relies on enumerating keys on a component instance. The keys will be empty in production mode to avoid performance overhead.
 		let findItem = state.tagsViewRoutesList.find((v: RouteItem) => v.path === isDynamicPath);
 		if (!findItem) return false;
 		if (findItem.meta.isAffix) return false;
 		if (findItem.meta.isLink && !findItem.meta.isIframe) return false;
-		to?.meta?.isDynamic ? (findItem.params = to.params) : (findItem.query = to?.query);
-		findItem.url = setTagsViewHighlight(findItem);
-		state.tagsViewList.push({ ...findItem });
-		await storesKeepALiveNames.addCachedView(findItem);
+		let newItem = { ...findItem };
+		// 从 path 中提取参数
+		if (to?.meta?.isDynamic && pathParams) {
+			const paramValues = pathParams.split('-');
+			const paramKeys = isDynamicPath.split('/').filter(p => p.startsWith(':')).map(p => p.substring(1));
+			let params: Record<string, string> = {};
+			paramKeys.forEach((key, index) => {
+				if (paramValues[index]) params[key] = paramValues[index];
+			});
+			newItem.params = params;
+		}
+		newItem.url = currentUrl;
+		state.tagsViewList.push(newItem);
+		await storesKeepALiveNames.addCachedView(newItem);
 		addBrowserSetSession(state.tagsViewList);
 	}
 };
@@ -175,8 +184,10 @@ const solveAddTagsView = async (path: string, to?: RouteToFrom) => {
 const singleAddTagsView = (path: string, to?: RouteToFrom) => {
 	let isDynamicPath = to?.meta?.isDynamic ? to.meta.isDynamicPath : path;
 	state.tagsViewList.forEach((v) => {
+		const vPath = v.path === isDynamicPath ? v.url : v.path;
+		const toPath = path;
 		if (
-			v.path === isDynamicPath &&
+			vPath === toPath &&
 			!isObjectValueEqual(
 				to?.meta?.isDynamic ? (v.params ? v.params : null) : v.query ? v.query : null,
 				to?.meta?.isDynamic ? (to?.params ? to?.params : null) : to?.query ? to?.query : null
@@ -195,15 +206,11 @@ const addTagsView = (path: string, to?: RouteToFrom) => {
 		// 修复：https://gitee.com/lyt-top/vue-next-admin/issues/I3YX6G
 		let item: RouteItem;
 		if (to?.meta?.isDynamic) {
-			// 动态路由（xxx/:id/:name"）：参数不同，开启多个 tagsview
+			// 动态路由（xxx/:id/:name"）：由 solveAddTagsView/singleAddTagsView 处理添加标签
+			// 这两个函数内部已经完成了添加操作，直接返回
 			if (!getThemeConfig.value.isShareTagsView) await solveAddTagsView(path, to);
 			else await singleAddTagsView(path, to);
-			if (state.tagsViewList.some((v: RouteItem) => v.path === to?.meta?.isDynamicPath)) {
-				// 防止首次进入界面时(登录进入) tagsViewList 不存浏览器中
-				addBrowserSetSession(state.tagsViewList);
-				return false;
-			}
-			item = state.tagsViewRoutesList.find((v: RouteItem) => v.path === to?.meta?.isDynamicPath);
+			return false;
 		} else {
 			// 普通路由：参数不同，开启多个 tagsview
 			if (!getThemeConfig.value.isShareTagsView) await solveAddTagsView(path, to);
