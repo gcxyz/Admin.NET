@@ -197,10 +197,10 @@ public class DatabaseLoggingWriter : IDatabaseLoggingWriter, IDisposable
                 Account = account,
                 RealName = realName,
                 HttpMethod = loggingMonitor.httpMethod,
-                RequestUrl = loggingMonitor.requestUrl,
-                RequestParam = (loggingMonitor.parameters == null || loggingMonitor.parameters.Count == 0) ? null : JSON.Serialize(loggingMonitor.parameters[0].value),
-                ReturnResult = returnResult,
-                EventId = logMsg.EventId.Id,
+                    RequestUrl = loggingMonitor.requestUrl,
+                    RequestParam = GetRequestParam(loggingMonitor),
+                    ReturnResult = returnResult,
+                    EventId = logMsg.EventId.Id,
                 ThreadId = logMsg.ThreadId,
                 TraceId = logMsg.TraceId,
                 Exception = loggingMonitor.exception == null ? null : JSON.Serialize(loggingMonitor.exception),
@@ -216,6 +216,38 @@ public class DatabaseLoggingWriter : IDatabaseLoggingWriter, IDisposable
         {
             _logger.LogError(ex, "操作日志入库");
         }
+    }
+
+    /// <summary>
+    /// 获取请求参数（ExecuteSql接口清理SQL特殊字符）
+    /// </summary>
+    private static string GetRequestParam(dynamic loggingMonitor)
+    {
+        var parameters = loggingMonitor.parameters;
+        if (parameters == null)
+            return null;
+        
+        var paramCount = parameters.Count;
+        if (paramCount == 0)
+            return null;
+
+        // ExecuteSql接口：清理SQL中的特殊字符
+        var actionType = loggingMonitor.actionTypeName?.ToString();
+        if (actionType == "ExecuteSql")
+        {
+            var paramValue = parameters[0].value;
+            if (paramValue is ExecuteSqlInput input)
+            {
+                var cleanedInput = new ExecuteSqlInput
+                {
+                    DataSourceId = input.DataSourceId,
+                    Sql = input.Sql?.Replace("\r\n", " ").Replace("\r", " ").Replace("\n", " ").Replace("\t", " ")
+                };
+                return JSON.Serialize(cleanedInput);
+            }
+        }
+
+        return JSON.Serialize(parameters[0].value);
     }
 
     /// <summary>

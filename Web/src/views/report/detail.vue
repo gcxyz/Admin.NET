@@ -427,9 +427,10 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElLoading } from 'element-plus';
 import { Plus, Edit, Delete, Search, CircleClose } from '@element-plus/icons-vue';
 import { getAPI } from '/@/utils/axios-utils';
+import { service } from '/@/utils/request';
 import { ReportApi } from '/@/api-services/apis/sys-report-api';
 import { DataSourceApi } from '/@/api-services/apis/sys-data-source-api';
 import { SysDatabaseApi } from '/@/api-services/apis/sys-database-api';
@@ -1209,16 +1210,12 @@ const formatSql = () => {
 };
 
 // 生成字段
-const generateFields = () => {
+const generateFields = async () => {
   console.log('generateFields called');
-  // 简单的字段生成逻辑
   let sql = formData.sql;
-  // 从编辑器中获取最新的SQL语句
   if (editor) {
     sql = editor.getValue();
     console.log('SQL from editor:', sql);
-  } else {
-    console.log('SQL from formData:', sql);
   }
   
   if (!sql) {
@@ -1226,20 +1223,88 @@ const generateFields = () => {
     return;
   }
   
-  // 改进正则表达式，支持多行SQL语句
-  const selectMatch = sql.match(/SELECT\s+([\s\S]*?)\s+FROM/i);
-  console.log('selectMatch:', selectMatch);
-  if (selectMatch) {
-    const fieldsStr = selectMatch[1];
+  // 检测是否包含 SELECT ... FROM （支持多行）
+  const starMatch = sql.match(/SELECT\s+([\s\S]*?)\s+FROM\s+/i);
+  
+  let fieldsStr = '';
+  let isStarQuery = false;
+  
+  console.log('starMatch:', starMatch);
+  
+  if (starMatch) {
+    fieldsStr = starMatch[1];
     console.log('fieldsStr:', fieldsStr);
+    // 检测是否包含 * （包括 sc.*、t.* 等带表别名的情况）
+    isStarQuery = fieldsStr.indexOf('*') !== -1;
+    console.log('isStarQuery:', isStarQuery);
+  }
+  
+  console.log('dataSourceId:', formData.dataSourceId);
+  
+  // 如果包含 *，调用后端API获取实际列名
+  if (isStarQuery && formData.dataSourceId) {
+    console.log('Calling getColumnNames API...');
     try {
-      // 如果已有字段，先清空再生成
+      const loading = ElLoading.service({
+        lock: true,
+        text: '正在查询列名...',
+        background: 'rgba(0, 0, 0, 0.7)'
+      });
+      
+      console.log('Request payload:', { sql: sql, dataSourceId: formData.dataSourceId });
+      
+      const res = await service.post('/api/sysDataSource/getColumnNames', {
+        sql: sql,
+        dataSourceId: formData.dataSourceId
+      });
+      
+      console.log('API response:', res);
+      
+      loading.close();
+      
+      if (res.data.code === 200 && res.data.result && res.data.result.length > 0) {
+        // 根据后端返回的列名生成字段
+        fieldList.value = res.data.result.map((colName: string, index: number) => ({
+          sort: index + 1,
+          sortColumn: index + 1,
+          fieldName: colName,
+          fieldText: colName,
+          controlType: 'input',
+          defaultRange: null,
+          customDays: null,
+          lockRange: false,
+          optionsSql: '',
+          dictConfig: '',
+          dictConfigText: '',
+          endParam: '',
+          isQueryCondition: false,
+          isDisplayField: true,
+          isSumField: false,
+          columnWidth: 'auto',
+          isShow: true,
+          isSearch: false,
+          isTotal: false
+        }));
+        ElMessage.success(`已从数据库获取 ${res.data.result.length} 个列名`);
+        return;
+      } else {
+        ElMessage.warning('未获取到列名，将使用SQL解析方式');
+      }
+    } catch (error: any) {
+      console.error('获取列名失败:', error);
+      ElMessage.error('获取列名失败: ' + (error.response?.data?.message || error.message));
+    }
+  }
+  
+  // 不包含 * 或后端获取失败，使用原有的SQL解析方式
+  const selectMatch = sql.match(/SELECT\s+([\s\S]*?)\s+FROM/i);
+  if (selectMatch) {
+    fieldsStr = selectMatch[1];
+    try {
       if (fieldList.value.length > 0) {
         fieldList.value = [];
       }
-      // 改进字段解析逻辑，处理复杂SQL语句
       const fields = parseSqlFields(fieldsStr);
-      console.log('fields:', fields);
       
       // 检查是否有重复的fieldText
       const duplicateCheck: Record<string, number> = {};
@@ -1260,14 +1325,12 @@ const generateFields = () => {
       }
       
       fieldList.value = fields;
-      console.log('fieldList.value:', fieldList.value);
       ElMessage.success('字段生成成功');
     } catch (error) {
       console.error('Failed to parse SQL fields:', error);
       ElMessage.error('解析SQL字段失败');
     }
   } else {
-    console.log('No SELECT statement found in SQL');
     ElMessage.warning('SQL语句中没有找到SELECT语句');
   }
 };

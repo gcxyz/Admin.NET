@@ -335,6 +335,7 @@ const allReportData = ref<any[]>([]);
 const total = ref(0);
 const currentSql = ref('');
 const dataSourceId = ref(0);
+const dataSourceDbType = ref(''); // 数据库类型：Oracle、SqlServer等
 
 const queryParams = reactive({
   page: 1,
@@ -1135,6 +1136,23 @@ const loadReportDetail = async () => {
       currentSql.value = report.sql || '';
       dataSourceId.value = report.dataSourceId || 0;
 
+      // 获取数据源类型（用于SQL拼接时区分Oracle和其他数据库）
+      if (dataSourceId.value) {
+        try {
+          console.log('Fetching data source detail for ID:', dataSourceId.value);
+          const dsRes = await service.get(`/api/sysDataSource/detail`, { params: { id: dataSourceId.value } });
+          console.log('Data source response:', dsRes.data);
+          if (dsRes.data.code === 200 && dsRes.data.result) {
+            console.log('Data source result:', dsRes.data.result);
+            console.log('DbType value:', dsRes.data.result.dbType);
+            dataSourceDbType.value = (dsRes.data.result.dbType || '').toLowerCase();
+            console.log('dataSourceDbType set to:', dataSourceDbType.value);
+          }
+        } catch (e) {
+          console.error('获取数据源类型失败:', e);
+        }
+      }
+
       if (report.fieldConfig) {
         try {
           fieldList.value = JSON.parse(report.fieldConfig);
@@ -1532,6 +1550,26 @@ const fixDuplicateSqlAliases = (sql: string, fields: any[]): string => {
   return prefix + selectKw + rewrittenParts.join(', ') + ' ' + suffix;
 };
 
+// 检测内层SQL中某字段是否为To_Char格式（返回字符串）
+const isFieldToCharFormat = (sql: string, fieldName: string): boolean => {
+  if (dataSourceDbType.value !== 'oracle') return false;
+  
+  // 匹配 To_Char(... , '...') 别名 或 To_Char(...) as 别名
+  // 支持多行、大小写、空格
+  const patterns = [
+    new RegExp(`to_char\\s*\\([^)]+\\)\\s+(?:as\\s+)?${escapeRegex(fieldName)}`, 'i'),
+    new RegExp(`to_char\\s*\\([^)]+\\)\\s+(?:as\\s+)?\"${escapeRegex(fieldName)}\"`, 'i'),
+    new RegExp(`to_char\\s*\\([^)]+\\)\\s+(?:as\\s+)?'${escapeRegex(fieldName)}'`, 'i'),
+  ];
+  
+  return patterns.some(pattern => pattern.test(sql));
+};
+
+// 转义正则特殊字符
+const escapeRegex = (str: string): string => {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
 // 将参数替换后的SQL作为子查询，在外层追加字段查询条件
 const wrapSqlWithFieldQuery = (paramReplacedSql: string): string => {
   const conditions: string[] = [];
@@ -1548,10 +1586,29 @@ const wrapSqlWithFieldQuery = (paramReplacedSql: string): string => {
 
     if (field.type === 'dateRange') {
       if (Array.isArray(value) && value.length === 2 && value[0] && value[1]) {
-        conditions.push(`b.${quotedColName} >= '${value[0]}' AND b.${quotedColName} <= '${value[1]}'`);
+        // Oracle: 检测内层SQL该字段是否为To_Char格式
+        if (dataSourceDbType.value === 'oracle') {
+          if (isFieldToCharFormat(fixedSql, colName)) {
+            // 内层已用To_Char转为字符串，外层用字符串比较
+            conditions.push(`b.${quotedColName} >= '${value[0]}' AND b.${quotedColName} <= '${value[1]}'`);
+          } else {
+            // 内层是原始DATE类型，外层用TO_DATE比较
+            conditions.push(`b.${quotedColName} >= TO_DATE('${value[0]} 00:00:00', 'YYYY-MM-DD HH24:MI:SS') AND b.${quotedColName} <= TO_DATE('${value[1]} 23:59:59', 'YYYY-MM-DD HH24:MI:SS')`);
+          }
+        } else {
+          conditions.push(`b.${quotedColName} >= '${value[0]}' AND b.${quotedColName} <= '${value[1]}'`);
+        }
       }
     } else if (field.type === 'date') {
-      conditions.push(`b.${quotedColName} = '${value}'`);
+      if (dataSourceDbType.value === 'oracle') {
+        if (isFieldToCharFormat(fixedSql, colName)) {
+          conditions.push(`b.${quotedColName} = '${value}'`);
+        } else {
+          conditions.push(`b.${quotedColName} = TO_DATE('${value} 00:00:00', 'YYYY-MM-DD HH24:MI:SS')`);
+        }
+      } else {
+        conditions.push(`b.${quotedColName} = '${value}'`);
+      }
     } else if (field.type === 'select') {
       conditions.push(`b.${quotedColName} = '${value}'`);
     } else if (field.type === 'number') {

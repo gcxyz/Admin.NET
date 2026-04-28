@@ -153,6 +153,138 @@ public class SysDataSourceService : IDynamicApiController, ITransient
     }
 
     /// <summary>
+    /// 获取SQL查询的列名
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    [HttpPost("getColumnNames")]
+    [ApiDescriptionSettings(Name = "获取列名")]
+    public async Task<AdminResult<List<string>>> GetColumnNames([FromBody] GetColumnNamesInput input)
+    {
+        SqlSugarClient db = null;
+        try
+        {
+            // 获取数据源
+            var dataSource = await _rep.GetByIdAsync(input.DataSourceId);
+            if (dataSource == null)
+            {
+                return new AdminResult<List<string>>
+                {
+                    Code = 500,
+                    Type = "error",
+                    Message = "数据源不存在",
+                    Result = null
+                };
+            }
+
+            // 创建SqlSugar客户端
+            db = new SqlSugarClient(new ConnectionConfig
+            {
+                ConnectionString = dataSource.ConnectionString,
+                DbType = GetDbType(dataSource.DbType),
+                IsAutoCloseConnection = true
+            });
+
+            // 设置命令超时时间为30秒
+            db.Ado.CommandTimeOut = 30;
+
+            var columnNames = new List<string>();
+
+            // 尝试使用SchemaOnly方式获取列名（适用于所有数据库，即使表为空也能获取列名）
+            try
+            {
+                var cmd = db.Ado.GetCommand(input.Sql, null);
+                cmd.CommandType = System.Data.CommandType.Text;
+
+                using (var reader = await Task.Run(() => cmd.ExecuteReader(System.Data.CommandBehavior.SchemaOnly)))
+                {
+                    var schemaTable = reader.GetSchemaTable();
+                    if (schemaTable != null)
+                    {
+                        foreach (DataRow row in schemaTable.Rows)
+                        {
+                            var columnName = row["ColumnName"]?.ToString();
+                            if (!string.IsNullOrEmpty(columnName))
+                            {
+                                columnNames.Add(columnName);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // 如果SchemaOnly方式失败，回退到查询数据方式
+                columnNames = await GetColumnNamesFromData(db, input.Sql, dataSource.DbType);
+            }
+
+            return new AdminResult<List<string>>
+            {
+                Code = 200,
+                Type = "success",
+                Message = "",
+                Result = columnNames
+            };
+        }
+        catch (Exception ex)
+        {
+            return new AdminResult<List<string>>
+            {
+                Code = 500,
+                Type = "error",
+                Message = ex.Message,
+                Result = null
+            };
+        }
+    }
+
+    /// <summary>
+    /// 通过查询数据获取列名（回退方案）
+    /// </summary>
+    private async Task<List<string>> GetColumnNamesFromData(SqlSugarClient db, string sql, string dbTypeStr)
+    {
+        var columnNames = new List<string>();
+        var dbType = GetDbType(dbTypeStr);
+        
+        // 根据数据库类型添加LIMIT/TOP，只查询一行数据获取列名
+        var limitedSql = sql;
+        var upperSql = sql.ToUpper().Trim();
+        
+        if (dbType == SqlSugar.DbType.SqlServer)
+        {
+            // SQL Server: 在SELECT后添加TOP 1
+            if (upperSql.StartsWith("SELECT "))
+            {
+                limitedSql = "SELECT TOP 1 " + sql.Substring(7);
+            }
+        }
+        else if (dbType == SqlSugar.DbType.Oracle)
+        {
+            // Oracle: 在外层包装添加 WHERE ROWNUM <= 1
+            limitedSql = $"SELECT * FROM ({sql}) WHERE ROWNUM <= 1";
+        }
+        else
+        {
+            // MySQL/PostgreSQL/SQLite等：添加 LIMIT 1
+            limitedSql = sql + " LIMIT 1";
+        }
+        
+        var result = await db.Ado.SqlQueryAsync<dynamic>(limitedSql);
+
+        // 获取列名（从第一行结果中获取）
+        if (result.Count > 0)
+        {
+            var firstRow = result[0];
+            if (firstRow is IDictionary<string, object> dict)
+            {
+                columnNames = dict.Keys.ToList();
+            }
+        }
+
+        return columnNames;
+    }
+
+    /// <summary>
     /// 执行SQL查询
     /// </summary>
     /// <param name="input"></param>

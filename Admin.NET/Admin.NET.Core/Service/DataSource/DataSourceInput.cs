@@ -111,3 +111,21 @@ public class ExecuteSqlInput
     [Required(ErrorMessage = "SQL语句不能为空")]
     public string Sql { get; set; }
 }
+
+/// <summary>
+/// 获取列名输入参数
+/// </summary>
+public class GetColumnNamesInput
+{
+    /// <summary>
+    /// 数据源ID
+    /// </summary>
+    [Required(ErrorMessage = "数据源ID不能为空")]
+    public long DataSourceId { get; set; }
+
+    /// <summary>
+    /// SQL语句
+    /// </summary>
+    [Required(ErrorMessage = "SQL语句不能为空")]
+    public string Sql { get; set; }
+}
