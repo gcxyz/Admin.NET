@@ -344,8 +344,9 @@ const getCurrentRouteItem = (item: RouteItem): any => {
 // 当前项右键菜单点击
 const onCurrentContextmenuClick = async (item: RouteItem) => {
 	item.commonUrl = transUrlParams(item);
-	if (!getCurrentRouteItem(item)) return ElMessage({ type: 'warning', message: '请正确输入路径及完整参数（query、params）' });
-	const { path, name, params, query, meta, url } = getCurrentRouteItem(item);
+	const matchedItem = getCurrentRouteItem(item);
+	if (!matchedItem) return ElMessage({ type: 'warning', message: '请正确输入路径及完整参数（query、params）' });
+	const { path, name, params, query, meta, url } = matchedItem;
 	switch (item.contextMenuClickId) {
 		case 0:
 			// 刷新当前

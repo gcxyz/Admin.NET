@@ -1786,20 +1786,25 @@ const applyStyles = (ws: any, headerCount: number) => {
     border: borderStyle
   };
   
-  // 数据单元格样式：宋体10号字、带边框
+  // 数据单元格样式：宋体10号字、带边框、白色背景
   const dataStyle = {
     font: { name: '宋体', sz: 10 },
     alignment: { vertical: 'center' },
+    fill: { fgColor: { rgb: 'FFFFFF' } },
     border: borderStyle
   };
   
-  // 应用样式到所有单元格
+  // 应用样式到所有单元格（包括空值单元格）
   for (let row = range.s.r; row <= range.e.r; row++) {
     for (let col = range.s.c; col <= range.e.c; col++) {
       const cellAddress = XLSX.utils.encode_cell({ r: row, c: col });
-      if (!ws[cellAddress]) continue;
       
-      ws[cellAddress].s = row < headerCount ? headerStyle : dataStyle;
+      // 如果单元格不存在，创建一个空单元格并应用样式
+      if (!ws[cellAddress]) {
+        ws[cellAddress] = { v: '', t: 's', s: row < headerCount ? headerStyle : dataStyle };
+      } else {
+        ws[cellAddress].s = row < headerCount ? headerStyle : dataStyle;
+      }
     }
   }
   

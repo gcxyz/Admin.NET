@@ -202,8 +202,9 @@ export function exportExcel(jsonarr: Array<EmptyObjectType>, name: string, heade
 	jsonarr.forEach((json) => {
 		var row = new Array();
 		headerArr[headerArr.length - 1].forEach((item: any) => {
+			let val = '';
+			// 处理属性值,即使为空也要添加单元格边框
 			if (json.hasOwnProperty(item.prop) || getProperty(json, item.prop)) {
-				let val = '';
 				if (json[item.prop] != null) {
 					if (item.formatter) {
 						var itemf = item.formatter(json);
@@ -219,15 +220,17 @@ export function exportExcel(jsonarr: Array<EmptyObjectType>, name: string, heade
 						val = getProperty(json, item.prop);
 					}
 				}
-				row.push({
-					v: val,
-					t: 's',
-					s: {
-						alignment: { wrapText: true, horizontal: item.align ? item.align : '', vertical: 'center' },
-						border: borderStyle,
-					},
-				});
 			}
+			// 确保每个字段都有对应的单元格,包含边框样式
+			row.push({
+				v: val,
+				t: 's',
+				s: {
+					alignment: { wrapText: true, horizontal: item.align ? item.align : '', vertical: 'center' },
+					fill: { fgColor: { rgb: 'FFFFFF' } },
+					border: borderStyle,
+				},
+			});
 		});
 		data.push(row);
 	});

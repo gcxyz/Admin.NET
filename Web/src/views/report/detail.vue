@@ -438,6 +438,7 @@ import { SysDictTypeApi } from '/@/api-services/apis/sys-dict-type-api';
 import { SysDictDataApi } from '/@/api-services/apis/sys-dict-data-api';
 import { useRouter, useRoute } from 'vue-router';
 import { format } from 'sql-formatter';
+import mittBus from '/@/utils/mitt';
 
 // 声明 Ace Editor 全局变量
 declare const ace: any;
@@ -1599,7 +1600,13 @@ const handleSubmit = async () => {
           ElMessage.success('新增成功');
         }
         
-        goBack();
+        // 关闭当前标签页（关闭后会自动跳转到上一个标签页）
+        mittBus.emit('onCurrentContextmenuClick', {
+          contextMenuClickId: 1,
+          path: route.path,
+          query: route.query,
+          url: route.fullPath
+        });
       } catch (error) {
         ElMessage.error('操作失败');
       } finally {
