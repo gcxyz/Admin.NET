@@ -9,7 +9,6 @@
             <el-button @click="resetAllParams">重置</el-button>
             <el-button type="success" @click="exportCurrentPage" :disabled="reportData.length === 0">导出当前页</el-button>
             <el-button type="primary" @click="exportAll" :loading="exportLoading">导出全部</el-button>
-            <el-button @click="goBack">报表列表</el-button>
           </div>
         </div>
       </template>
@@ -1119,7 +1118,6 @@ const applyDefaultRanges = (items: any[], queryValues: Record<string, any>, sour
 const loadReportDetail = async () => {
   if (!reportId.value) {
     ElMessage.error('报表ID不存在');
-    goBack();
     return;
   }
 
@@ -1254,7 +1252,6 @@ const loadReportDetail = async () => {
       applyDefaultRanges(queryFields.value, fieldQueryValues, 'field');
     } else {
       ElMessage.error(res.data.message || '获取报表详情失败');
-      goBack();
     }
   } catch (error: any) {
     console.error('获取报表详情失败:', error);
@@ -1898,9 +1895,6 @@ const exportAll = async () => {
   }
 };
 
-const goBack = () => {
-  router.push('/report/design');
-};
 
 onMounted(() => {
   loadReportDetail();
